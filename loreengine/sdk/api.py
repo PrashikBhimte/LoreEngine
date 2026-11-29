@@ -71,6 +71,9 @@ class Behaviour:
     def on_stop(self):
         pass
 
+    def on_interact(self, context: "Context"):
+        pass
+
     def on_collision_enter(self, contact: "Contact"):
         pass
 
@@ -142,6 +145,21 @@ class Context:
 
     def play_audio(self, asset_id: UUID):
         self._runtime.script_audio(asset_id)
+
+    def has_item(self, item: str) -> bool:
+        game = getattr(self._runtime, "gameplay", None)
+        return game is not None and item in game.inventory
+
+    def open_door(self):
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("open_door requires first-person room play")
+        game.open_scripted_door(self.entity.id)
+
+    def notify(self, message: str):
+        game = getattr(self._runtime, "gameplay", None)
+        if game is not None:
+            game.notify(str(message)[:180])
 
     def emit(self, name: str, payload=None):
         self._session.emit(name, payload)

@@ -39,3 +39,7 @@ Expose literal `bool`, `int`, `float` or `str` properties. Numeric fields accept
 | `context.after(seconds, callback)` | Run a one-shot simulation timer. The timer returns a cancellation function and waits while Play is paused. |
 
 Project open and Inspector review read source without executing it. Play shows the source to approve and runs only the approved snapshot. Scripts run with the editor's user permissions. Keep callbacks short because they run on the simulation thread.
+
+## First-person room interactions
+
+In the first-person room fixture, `on_interact(self, context)` runs when the player presses E on the attached exit door. Use `context.has_item("brass")` to check the key, `context.open_door()` to clear the passage, and `context.notify(message)` to show an interaction message. The callback owns the condition for opening the scripted door. Test the before-key and after-key cases in first-person room play.

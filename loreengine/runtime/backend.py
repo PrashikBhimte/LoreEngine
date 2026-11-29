@@ -12,6 +12,7 @@ from panda3d.core import (
     ClockObject,
     DirectionalLight as PandaDirectionalLight,
     Filename,
+    Fog,
     GraphicsBuffer,
     GraphicsOutput,
     NodePath,
@@ -25,7 +26,8 @@ from panda3d.core import (
 )
 
 from .components import (
-    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight, TriggerBox,
+    AmbientLight, Atmosphere, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+    TriggerBox,
 )
 from .geometry import box_geometry
 from .input import InputState
@@ -105,6 +107,11 @@ class Runtime:
                 self._base.setBackgroundColor(0.075, 0.11, 0.18)
             for entity in scene.entities():
                 self._instantiate(entity, scene)
+            atmosphere = next((item for entity in scene.entities() for item in scene.components(entity.id)
+                               if isinstance(item, Atmosphere)), None)
+            self._light_scale = atmosphere.light_scale if atmosphere is not None else 1
+            if atmosphere is not None:
+                self._apply_atmosphere(atmosphere)
             if self.window is not None and self._camera is None:
                 raise ValueError("a graphical scene needs a Camera component")
             if camera_controls:
@@ -216,6 +223,19 @@ class Runtime:
     def set_frame_driver(self, callback):
         self._frame_driver = callback
 
+    def _apply_atmosphere(self, settings):
+        fog = Fog("scene atmosphere")
+        fog.setColor(*settings.color)
+        fog.setExpDensity(settings.density)
+        self._root.setFog(fog)
+        if self.window is not None:
+            self._base.setBackgroundColor(*settings.color)
+        for group in self._entity_lights.values():
+            for light in group:
+                rgba = light.getColor()
+                light.setColor((rgba.x * settings.light_scale, rgba.y * settings.light_scale,
+                                rgba.z * settings.light_scale, rgba.w))
+
     def request_stop(self):
         self._base.taskMgr.stop()
 
@@ -258,6 +278,15 @@ class Runtime:
             raise RuntimeError("this runtime cannot start another script session")
         self._scripts = ScriptSession(self, self._warn)
         self._scripts.start(scene, approved_sources)
+
+    def interact_script(self, entity_id):
+        if self._scripts is not None:
+            self._scripts.interact(entity_id)
+
+    def disable_scripts(self):
+        if self._scripts is not None:
+            self._scripts.close()
+            self._scripts = None
 
     def script_name(self, entity_id):
         return self._names[entity_id]
@@ -315,14 +344,15 @@ class Runtime:
         if entity_id not in self._entity_lights:
             raise ValueError("entity has no light")
         for light in self._entity_lights[entity_id]:
-            light.setColor(rgba)
+            light.setColor((*[channel * self._light_scale for channel in rgba[:3]], rgba[3]))
 
-    def script_audio(self, asset_id):
-        if self._project is None or sys.platform != "win32":
+    def script_audio(self, asset_id, *, project=None):
+        project = self._project if project is None else project
+        if project is None or sys.platform != "win32":
             raise RuntimeError("WAV audio requires a Windows project")
         import winsound
 
-        path = self._project.path(asset_id, "audio")
+        path = project.path(asset_id, "audio")
         winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         self._audio_playing = True
 
@@ -400,9 +430,7 @@ class Runtime:
 
     def close(self) -> None:
         self._frame_driver = None
-        if self._scripts is not None:
-            self._scripts.close()
-            self._scripts = None
+        self.disable_scripts()
         if self._audio_playing:
             import winsound
 

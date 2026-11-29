@@ -1,7 +1,9 @@
 """Qt presentation and interaction for the Panda3D viewport."""
 
+from collections import deque
 from dataclasses import replace
 from math import cos, hypot, radians, sin
+from time import perf_counter
 from uuid import UUID
 
 from panda3d.core import Point2, Point3, Quat, Vec3
@@ -38,6 +40,7 @@ class Viewport(QWidget):
         self.playing = False
         self.preview = None
         self.frame = QImage()
+        self._render_samples = deque(maxlen=120)
         self.target = Point3(0, 0, 2.4)
         self.yaw, self.pitch, self.distance = 30.0, 19.0, 17.0
         self._drag = None
@@ -85,10 +88,18 @@ class Viewport(QWidget):
         if not self._render_timer.isActive():
             self._render_timer.start()
 
+    def render_stats(self):
+        now = perf_counter()
+        recent = [(end, cost) for end, cost in self._render_samples if now - end < 2]
+        if not recent:
+            return 0, 0, 0
+        return len(recent), recent[-1][0] - recent[0][0], 1000 * sum(cost for _, cost in recent) / len(recent)
+
     def render(self):
         self._render_timer.stop()
         if self.preview is None:
             return
+        started = perf_counter()
         texture = self.preview.runtime.render_texture()
         if texture is None or not texture.hasRamImage():
             raise RuntimeError("Could not read the Panda3D viewport")
@@ -96,6 +107,8 @@ class Viewport(QWidget):
         pixels = bytes(texture.getRamImageAs("RGB"))
         image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888)
         self.frame = image.mirrored(False, True)
+        ended = perf_counter()
+        self._render_samples.append((ended, ended - started))
         self.update()
 
     def image_rect(self):

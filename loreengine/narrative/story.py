@@ -4,6 +4,8 @@ from hashlib import sha256
 import json
 from math import isfinite
 
+from .cinematic import Track
+
 
 class GraphError(ValueError):
     pass
@@ -39,6 +41,12 @@ class Graph:
             _text(chapter.get("title"), f"chapter {key} title")
             self._reference(scenes, chapter.get("scene"), f"chapter {key} scene")
         self.nodes = _table(doc.get("nodes"), "nodes")
+        self.sequences = {}
+        for name, sequence in _table(doc.get("sequences", {}), "sequences").items():
+            try:
+                self.sequences[name] = Track.parse(sequence)
+            except ValueError as exc:
+                raise GraphError(f"sequence {name}: {exc}") from exc
         self.start = doc.get("start")
         self._reference(self.nodes, self.start, "start node")
         self.event_flags = _table(doc.get("event_flags", {}), "event flags")
@@ -66,6 +74,8 @@ class Graph:
         self._reference(self.objectives, node.get("objective"), f"node {name} objective")
         if "subtitle" in node:
             _text(node["subtitle"], f"node {name} subtitle")
+        if "sequence" in node:
+            self._reference(self.sequences, node["sequence"], f"node {name} sequence")
         kind = node.get("kind")
         if kind == "event":
             events = _table(node.get("events"), f"node {name} events")
@@ -118,6 +128,7 @@ class Story:
         return self.graph.chapters[self.chapter]["scene"]
 
     def _enter(self, node_id):
+        self.entry = getattr(self, "entry", 0) + 1
         if hasattr(self, "node_id") and self.node["objective"] != self.graph.nodes[node_id]["objective"]:
             self.completed.add(self.node["objective"])
         self.node_id = node_id
@@ -139,6 +150,8 @@ class Story:
                 return
             elapsed = max(0, elapsed - self.remaining)
             self._enter(self.node["next"])
+            if "sequence" in self.node:
+                return
 
     def choices(self):
         if self.node["kind"] != "choice":

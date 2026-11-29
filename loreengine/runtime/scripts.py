@@ -145,6 +145,11 @@ class ScriptSession:
         if entry is not None and entry.enabled:
             self._call(owner, phase, getattr(entry.script, phase), Contact(entry.context.get(other)))
 
+    def interact(self, owner):
+        entry = self.instances.get(owner)
+        if entry is not None and entry.enabled:
+            self._call(owner, "on_interact", entry.script.on_interact, entry.context)
+
     def close(self):
         if self._closed:
             return

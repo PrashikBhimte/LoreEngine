@@ -1,5 +1,21 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 08 authoring
+
+The editor keeps the project story in a version 1 story.json alongside the scene manifest. Story and scene changes share Qt undo history. Explicit Project Save atomically replaces each changed data file. Automatic recovery continues to cover scene data. A syntactically readable story draft can be saved with invalid references so an author can return to it. The existing runtime validator controls Play eligibility.
+
+Story Play uses the native gameplay process with the Stage 04 source approval gate. The child emits size- and rate-limited read-only story snapshots on stdout. Qt drains that stream as events arrive and leaves pipe diagnostics in the console. A story action is declarative data with camera poses and timed cues. The runtime presents it on node entry, pauses it with the game, then restores the player camera before control resumes. Loading a save on a cinematic node starts that shot from the beginning. Preview uses a temporary camera pose in the existing render surface and restores the authoring orbit.
+
+Atmosphere is an optional scene component applied when the native scene loads. Older scenes keep their existing rendering defaults. The editor measures Panda3D render, readback and Qt image preparation time over recent frames. The reported rate measures actual editor viewport updates, including the effect of idle time.
+
+## 2026-11-29 — Stage 07 local proposals
+
+The editor sends bounded context and a structured request to Ollama on the IPv4 loopback address. A worker handles I/O and returns text to Qt. Cancellation discards late results. Project changes happen on the editor thread after checking exact selection, scene, asset registry and source state against the reviewed proposal.
+
+The editor chooses the script destination and validates the response's entity ID, destination and Python structure. One Qt undo command applies the source and attachment, restores the file if scene application raises, and detects external source edits before undo or redo. File replacement is atomic. The project manifest follows the existing explicit Save workflow. Stage 04's exact-source Play review still applies, and the separate room process verifies source hashes before starting. The Python checks constrain proposals and trusted scripts still run with user permissions.
+
+Ollama uses the selected Qwen Coder model installed separately from LoreEngine. The first provider uses Ollama directly. The optional llama.cpp adapter remains a future alternative. Runtime room play has no provider dependency.
+
 ## 2026-11-29 — Stage 06 narrative runtime
 
 The story graph uses versioned declarative JSON and stable IDs. Validation checks references and graph reachability. Choices use an explicit flag condition and stable ID order. The narrative session consumes ordered native gameplay events and advances timed actions using elapsed Bullet ticks.

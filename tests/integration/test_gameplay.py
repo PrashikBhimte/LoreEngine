@@ -10,12 +10,16 @@ from panda3d.core import PNMImage
 
 from loreengine.assets.project import read_json
 from loreengine.gameplay.room import DOOR, KEY, NOTE, SWITCH, make_room, prepare_audio
+from loreengine.gameplay.__main__ import approved_room_sources
 from loreengine.gameplay.session import RoomSession
 from loreengine.gameplay.story_mode import SCENES, StoryWindow, load_slot
 from loreengine.gameplay.window import GameWindow
 from loreengine.narrative.storage import StorySlot
 from loreengine.narrative.story import Graph, Story
 from loreengine.runtime.backend import FIXED_STEP, Runtime
+from loreengine.runtime.components import ScriptBinding
+from loreengine.assets.project import Project
+from loreengine.sdk.source import read_source
 
 
 @pytest.fixture
@@ -303,3 +307,48 @@ def test_broken_story_cli_names_missing_reference():
     )
     assert result.returncode == 2
     assert "node find_key target: unknown reference 'missing_node'" in result.stderr
+
+
+def test_approved_room_script_controls_native_door_without_provider(tmp_path):
+    scene = make_room()
+    relative = "scripts/door.py"
+    scene.add_component(DOOR, ScriptBinding(relative))
+    project = Project.create(tmp_path / "room", scene)
+    path = project.resolve(relative)
+    path.parent.mkdir()
+    path.write_text(
+        'from loreengine.sdk import Behaviour\n\n'
+        'class Script(Behaviour):\n'
+        '    def on_interact(self, context):\n'
+        '        if context.has_item("brass"):\n'
+        '            context.open_door()\n'
+        '        else:\n'
+        '            context.notify("Script says locked")\n', encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="not approved"):
+        approved_room_sources(project, {})
+    required = read_source(project, relative)
+    prepared = approved_room_sources(project, {relative: required.digest})
+    with Runtime(scene, project=project, window=False, camera_controls=False) as runtime:
+        game = RoomSession(runtime, scripted_door=True)
+        try:
+            runtime.enable_scripts(scene, prepared)
+            advance(game, 1)
+            walk_to(game, 0, 3.9)
+            aim_at(game, DOOR)
+            game.interact()
+            assert game.message == "Script says locked" and not game.door_open
+            walk_to(game, 0, -2.2)
+            walk_to(game, -2.8, -2.2)
+            aim_at(game, KEY)
+            game.interact()
+            walk_to(game, 0, -2.2)
+            walk_to(game, 0, 3.9)
+            aim_at(game, DOOR)
+            game.interact()
+            assert game.door_open
+            walk_to(game, 0, 6.9)
+            assert game.exit_reached
+        finally:
+            runtime.disable_scripts()
+            game.close()

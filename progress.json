@@ -1,5 +1,5 @@
 {
-  "current_stage": 6,
+  "current_stage": 7,
   "stages": [
     {
       "id": 0,
@@ -90,6 +90,7 @@
       "id": 6,
       "name": "Narrative runtime",
       "status": "approved",
+      "checkpoint": "a7afecf",
       "manual_guide": "docs/stages/06-manual.md",
       "manual_passed": ["M06-01", "M06-02", "M06-03"],
       "manual": "pass",
@@ -103,19 +104,30 @@
     {
       "id": 7,
       "name": "Local AI agent",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
+      "status": "awaiting_manual",
+      "sequence_note": "Stage 07 implementation is included in the Stage 08 checkpoint. The user reported that Ollama is installed and the model is pulled, and will test Stage 07 before Stage 09.",
+      "manual_guide": "docs/stages/07-manual.md",
+      "automated": "pass",
+      "review": "complete",
+      "real_inference": "not_run",
       "approval": "pending",
-      "blockers": []
+      "blockers": ["Live inference and manual M07-01 through M07-06 remain unverified."]
     },
     {
       "id": 8,
       "name": "Advanced authoring",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "manual_guide": "docs/stages/08-manual.md",
+      "scope_addition": "User requires the cinematic sequencer in Stage 08, with explicit dialogue, objective and component-search coverage.",
+      "automated": "pass",
+      "automated_evidence": "80 passed, 3 existing environment-dependent skips (junction, loopback, live Ollama).",
+      "review": "complete",
+      "manual": "pass",
+      "manual_passed": ["M08-01", "M08-02", "M08-03", "M08-04", "M08-05", "M08-06", "M08-07"],
+      "manual_date": "2026-11-29",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
+      "checkpoint_subject": "Complete Stage 08 testing and checkpoint Stage 07 implementation",
       "blockers": []
     },
     {

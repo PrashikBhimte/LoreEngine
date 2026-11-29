@@ -19,6 +19,14 @@ ROOM_LIGHT = UUID(int=5)
 SPAWN = (0, -3.7, 1.7)
 
 
+def is_room_scene(scene):
+    names = {entity.id: entity.name for entity in scene.entities()}
+    return all(names.get(entity_id) == name for entity_id, name in (
+        (DOOR, "Exit door"), (KEY, "Brass key"), (NOTE, "Maintenance note"),
+        (ROOM_LIGHT, "Room light"), (SWITCH, "Light switch"),
+    ))
+
+
 def make_room():
     scene = Scene()
 

@@ -96,6 +96,9 @@ Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 07 — Local AI agent
+
+See the [Stage 07 manual test guide](docs/stages/07-manual.md).
+
 - [ ] M07-01 — Select door and request key-dependent behavior. | Actual: not_run | Evidence: —
 - [ ] M07-02 — review diff. | Actual: not_run | Evidence: —
 - [ ] M07-03 — approve. | Actual: not_run | Evidence: —
@@ -107,13 +110,19 @@ Approval: pending
 Feedback: —
 
 ## Stage 08 — Advanced authoring
-- [ ] M08-01 — Connect story nodes. | Actual: not_run | Evidence: —
-- [ ] M08-02 — inspect live story flags. | Actual: not_run | Evidence: —
-- [ ] M08-03 — apply atmosphere preset and undo. | Actual: not_run | Evidence: —
-- [ ] M08-04 — verify broken links highlighted. | Actual: not_run | Evidence: —
 
-Approval: pending
-Feedback: —
+See the [Stage 08 manual test guide](docs/stages/08-manual.md).
+
+- [x] M08-01 — Connect story nodes. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-02 — inspect live story flags. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-03 — apply atmosphere preset and undo. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-04 — verify broken links highlighted. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-05 — Find entities by component. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-06 — Edit and persist dialogue and objectives. | Actual: pass | Evidence: user confirmed 2026-11-29
+- [x] M08-07 — Author, preview and play a cinematic sequence. | Actual: pass | Evidence: user confirmed 2026-11-29
+
+Approval: approved by user on 2026-11-29
+Feedback: User reported all seven Stage 08 manual tests passed.
 
 ## Stage 09 — Standalone export
 - [ ] M09-01 — Export demo. | Actual: not_run | Evidence: —

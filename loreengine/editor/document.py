@@ -3,11 +3,12 @@
 from uuid import UUID
 from weakref import proxy
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QSaveFile, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from loreengine.assets.codec import decode_scene
 from loreengine.assets.project import Provenance, read_json
+from loreengine.intelligence.proposal import file_bytes
 from loreengine.runtime.scene import Scene, Transform
 from loreengine.runtime.components import BoxBody, BoxMesh, MaterialOverride, ModelAsset, ScriptBinding
 
@@ -67,6 +68,50 @@ class _SceneCommand(QUndoCommand):
         self.document._apply_scene(*self.before)
 
 
+class _AssistantCommand(_SceneCommand):
+    def __init__(self, document, proposal, after, report):
+        super().__init__(document, "Apply local assistant proposal", after, proposal.request.entity_id)
+        self.request = proposal.request
+        self.source = proposal.script.encode("utf-8")
+        self.report = report
+        self.applied = False
+
+    @staticmethod
+    def _write(path, data):
+        if data is None:
+            path.unlink()
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        output = QSaveFile(str(path))
+        if not output.open(QSaveFile.OpenModeFlag.WriteOnly) or output.write(data) != len(data) or not output.commit():
+            raise OSError(output.errorString())
+
+    def _apply(self, expected, replacement, scene):
+        try:
+            if self.document.project is not self.request.project:
+                raise ValueError("assistant transaction is for another project")
+            path = self.request.project.resolve(self.request.path)
+            if file_bytes(path) != expected:
+                raise ValueError("the script was changed outside this transaction")
+            self._write(path, replacement)
+            try:
+                self.document._apply_scene(*scene)
+            except Exception:
+                self._write(path, expected)
+                raise
+            return True
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.report(f"Assistant transaction failed: {exc}")
+            self.setObsolete(True)
+            return False
+
+    def redo(self):
+        self.applied = self._apply(self.request.before, self.source, self.after)
+
+    def undo(self):
+        self._apply(self.source, self.request.before, self.before)
+
+
 class EditorDocument(QObject):
     selection_changed = Signal(object)
     transform_changed = Signal(object)
@@ -123,6 +168,17 @@ class EditorDocument(QObject):
         if binding not in after.components(entity_id):
             after.set_component(entity_id, binding)
             self.history.push(_SceneCommand(self, "Edit script attachment", after, entity_id))
+
+    def apply_assistant(self, proposal, report):
+        proposal.verify_current(self)
+        after = copy_scene(self.scene)
+        entity_id = proposal.request.entity_id
+        old = next((item for item in after.components(entity_id) if isinstance(item, ScriptBinding)), None)
+        overrides = tuple((name, value) for name, value in old.overrides if name in proposal.properties) if old else ()
+        after.set_component(entity_id, ScriptBinding(proposal.request.path, overrides))
+        command = _AssistantCommand(self, proposal, after, report)
+        self.history.push(command)
+        return command.applied
 
     def place_asset(self, asset_id, position=None):
         if self.project is None:

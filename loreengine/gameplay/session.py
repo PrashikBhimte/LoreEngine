@@ -18,9 +18,12 @@ EYE_HEIGHT = 0.63
 
 
 class RoomSession:
-    def __init__(self, runtime, cues=None, *, scene="room", saved=None):
+    def __init__(self, runtime, cues=None, *, scene="room", saved=None, audio_project=None, scripted_door=False):
         self.runtime = runtime
         self.cues = cues or {}
+        self.audio_project = audio_project
+        self.scripted_door = scripted_door
+        runtime.gameplay = self
         self.inventory = set()
         self.door_open = False
         self.note_open = False
@@ -103,6 +106,17 @@ class RoomSession:
     def _open_door(self):
         self.runtime.set_script_transform(DOOR, Transform(position=(2.1, 5, 1.36)))
 
+    def open_scripted_door(self, entity_id):
+        if entity_id != DOOR or self.scene != "room":
+            raise ValueError("only the exit door can open this passage")
+        if self.door_open:
+            return
+        self._open_door()
+        self.door_open = True
+        self.events.append("door_opened")
+        self.notify("Door unlocked")
+        self._sound("door")
+
     def look(self, yaw, pitch):
         self.yaw = yaw % 360
         self.pitch = max(-85.0, min(85.0, pitch))
@@ -121,7 +135,7 @@ class RoomSession:
     def _sound(self, name):
         if name in self.cues:
             try:
-                self.runtime.script_audio(self.cues[name])
+                self.runtime.script_audio(self.cues[name], project=self.audio_project)
             except (RuntimeError, OSError, ValueError) as exc:
                 LOG.warning("Could not play %s cue: %s", name, exc)
 
@@ -136,14 +150,13 @@ class RoomSession:
             self.notify("Brass key collected")
             self._sound("key")
         elif target == "door" and not self.door_open:
+            if self.scripted_door:
+                self.runtime.interact_script(DOOR)
+                return
             if "brass" not in self.inventory:
                 self.notify("Locked. The door needs the brass key.")
                 return
-            self._open_door()
-            self.door_open = True
-            self.events.append("door_opened")
-            self.notify("Door unlocked")
-            self._sound("door")
+            self.open_scripted_door(DOOR)
         elif target == "note":
             self.note_open = True
             self._clear_motion()
@@ -199,6 +212,7 @@ class RoomSession:
             LOG.info("Exit trigger entered")
 
     def close(self):
+        self.runtime.gameplay = None
         if self.camera is not None:
             self.camera.reparentTo(self.runtime.scene_root)
         self.runtime.scene_root.clearLight(self.flashlight)

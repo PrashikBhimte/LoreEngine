@@ -1,21 +1,27 @@
 """Dockable Stage 02 scene editor."""
 
+import json
+import sys
 from uuid import UUID
 
 from panda3d.core import Quat
-from PySide6.QtCore import QElapsedTimer, QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QProcess, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QDockWidget, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
+from loreengine.gameplay.room import is_room_scene
 from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
 
+from .assistant import Assistant
 from .document import EditorDocument
 from .projects import ProjectControls
 from .script_panel import ScriptControls
+from .scene_tools import SceneTools
+from .story_tools import StoryTools
 from .viewport import FRAME_INTERVAL_MS, Viewport
 
 
@@ -88,9 +94,9 @@ class Inspector(QWidget):
 
 
 class EditorWindow(QMainWindow):
-    def __init__(self, *, settings=None):
+    def __init__(self, *, settings=None, assistant_provider=None):
         super().__init__()
-        self.setWindowTitle("LoreEngine | Stage 04 Python SDK")
+        self.setWindowTitle("LoreEngine Editor")
         self.resize(1240, 800)
         self.document = EditorDocument(make_demo_scene())
         self.viewport = Viewport(self.document)
@@ -113,6 +119,23 @@ class EditorWindow(QMainWindow):
         self._build_actions()
         self.projects = ProjectControls(self, settings)
         self.scripts = ScriptControls(self)
+        self.assistant = Assistant(self, assistant_provider)
+        self.room_process = QProcess(self)
+        self.room_process.readyReadStandardError.connect(self._room_output)
+        self.room_process.readyReadStandardOutput.connect(self._story_output)
+        self.room_process.errorOccurred.connect(lambda _: self.projects.warn(self.room_process.errorString()))
+        self.room_process.finished.connect(lambda *_: self.sync_controls())
+        self.room_action = self._action("Play First-person Room", self.play_room)
+        self.story_action = self._action("Play Story", lambda: self.play_room(story=True))
+        play_menu = self.menuBar().addMenu("Play")
+        play_menu.addActions([self.room_action, self.story_action])
+        self.story = StoryTools(self)
+        self.scene_tools = SceneTools(self)
+        self.story_output = b""
+        for name, widget in (("Story Tools", self.story), ("Scene Tools", self.scene_tools)):
+            dock = self._dock(name, widget, Qt.DockWidgetArea.BottomDockWidgetArea)
+            self.view_menu.addAction(dock.toggleViewAction())
+            dock.hide()
         self.document.structure_changed.connect(self.structure_changed)
         self.document.selection_changed.connect(self.sync_hierarchy)
         self.hierarchy.currentItemChanged.connect(self.select_tree_item)
@@ -197,6 +220,7 @@ class EditorWindow(QMainWindow):
 
     def structure_changed(self):
         self.populate_hierarchy()
+        self.story.sequencer.stop()
         self.viewport.reload()
         self.console.appendPlainText(f"Scene contains {len(self.items)} entities.")
 
@@ -218,8 +242,63 @@ class EditorWindow(QMainWindow):
         self.pause_action.setEnabled(active)
         self.stop_action.setEnabled(playing)
         self.projects.sync_controls()
+        self.assistant.sync()
+        room_running = self.room_process.state() != QProcess.ProcessState.NotRunning
+        if room_running:
+            self.projects.new_action.setEnabled(False)
+            self.projects.open_action.setEnabled(False)
+        project = self.document.project
+        self.room_action.setEnabled(not playing and project is not None and
+                                    is_room_scene(self.document.scene) and not room_running)
+        self.story_action.setEnabled(self.room_action.isEnabled() and self.story.graph is not None)
+        for index in (0, 1, 2, 5):
+            self.story.setTabEnabled(index, not playing and not room_running)
+        self.scene_tools.setEnabled(not playing)
+
+    def _room_output(self):
+        text = bytes(self.room_process.readAllStandardError()).decode("utf-8", errors="replace").strip()
+        if text:
+            self.projects.log(text)
+
+    def _story_output(self):
+        data = self.story_output + bytes(self.room_process.readAllStandardOutput())
+        lines = data.split(b"\n")
+        self.story_output = lines.pop()[-16384:]
+        for line in lines:
+            if len(line) <= 16384 and line.startswith(b"LORE_STORY "):
+                try:
+                    state = json.loads(line[11:])
+                except (UnicodeError, ValueError):
+                    continue
+                if isinstance(state, dict):
+                    self.story.show_state(state)
+
+    def play_room(self, *, story=False):
+        if not (self.story_action if story else self.room_action).isEnabled():
+            return
+        if self.projects.dirty():
+            self.projects.warn("Save Project before starting first-person room play.")
+            return
+        sources = self.scripts.prepare()
+        if sources is None:
+            return
+        self.projects.stop_audio()
+        self.story.sequencer.stop()
+        args = ["-m", "loreengine.gameplay", "--room-project", str(self.document.project.root / "project.json")]
+        self.story_output = b""
+        if story:
+            self.story.debug.clear()
+            self.story.setCurrentWidget(self.story.debug)
+            self.story.parentWidget().show()
+            args.extend(["--story", str(self.story.path), "--debug-story",
+                         "--save-dir", str(self.document.project.root / ".loreengine" / "story-play")])
+        for path, source in sources.items():
+            args.extend(["--approved-source", f"{path}={source.digest}"])
+        self.room_process.start(sys.executable, args)
+        self.sync_controls()
 
     def play(self):
+        self.story.sequencer.stop()
         if self.timer.isActive():
             return
         if not self.viewport.playing:
@@ -261,6 +340,10 @@ class EditorWindow(QMainWindow):
             self.sync_controls()
 
     def closeEvent(self, event):
+        if self.room_process.state() != QProcess.ProcessState.NotRunning:
+            self.statusBar().showMessage("Close the first-person room before closing the editor.")
+            event.ignore()
+            return
         if not self._closing and not self.projects.confirm_leave():
             event.ignore()
             return
@@ -269,7 +352,9 @@ class EditorWindow(QMainWindow):
             self.document.history.canUndoChanged.disconnect(self.sync_controls)
             self.document.history.canRedoChanged.disconnect(self.sync_controls)
         self.timer.stop()
+        self.assistant.close()
         self.projects.autosave_timer.stop()
+        self.story.sequencer.stop()
         self.projects.stop_audio()
         self.viewport.close_preview()
         super().closeEvent(event)

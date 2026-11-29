@@ -108,3 +108,17 @@ class TriggerBox:
         if min(size) <= 0:
             raise ValueError("trigger size must be positive")
         object.__setattr__(self, "size", size)
+
+
+@dataclass(frozen=True, slots=True)
+class Atmosphere:
+    color: tuple[float, float, float]
+    density: float
+    light_scale: float
+
+    def __post_init__(self):
+        color = _finite_vector(self.color, 3, "fog color")
+        if (any(not 0 <= value <= 1 for value in color) or not 0 <= self.density <= 1
+                or not 0 <= self.light_scale <= 3):
+            raise ValueError("invalid atmosphere settings")
+        object.__setattr__(self, "color", color)

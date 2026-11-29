@@ -20,4 +20,9 @@ The Stage 05 room and generated key, door and switch WAV cues are original proje
 
 The 6.8.3 Qt and Shiboken wheels declare LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only in metadata and install a `LicenseRef-Qt-Commercial.txt` file. That file does not establish LGPL compliance. The LGPL text and module terms must be checked against the exact editor redistribution payload.
 
-No AI providers, model weights, or third-party art selected. The rendered card is generated in code. Commercial release remains blocked on Cg, exact artifact provenance, recursive native inventory, notices and applicable redistribution obligations. Capture hashes, SBOM and corresponding source information for redistribution candidates before approving them.
+Commercial release remains blocked on Cg, exact artifact provenance, recursive native inventory, notices and applicable redistribution obligations. Capture hashes, SBOM and corresponding source information for redistribution candidates before approving them.
+
+## Stage 07 editor-only inference
+
+- Ollama is a separate optional local installation. Its upstream application is MIT-licensed. [Ollama license](https://github.com/ollama/ollama/blob/main/LICENSE)
+- The supported model is qwen2.5-coder:1.5b, Q4_K_M. The Ollama catalog shows artifact d7372fd82851 and Apache-2.0. The upstream Qwen weights also declare Apache-2.0. Neither the model nor Ollama is bundled in LoreEngine. [Ollama model card](https://ollama.com/library/qwen2.5-coder:1.5b) · [Upstream weights](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct)

@@ -134,6 +134,7 @@ class ProjectControls(QObject):
     def set_project(self, project, *, recovered=False):
         self.stop_audio()
         self.document.open_project(project)
+        self.window.story.open(project)
         self.asset_dirty = recovered
         self.update_browser()
         self.window.sync_controls()
@@ -210,6 +211,7 @@ class ProjectControls(QObject):
     def save_current(self):
         try:
             self.project.save(self.document.scene)
+            self.window.story.save()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.error("Could not save project", exc)
             return False

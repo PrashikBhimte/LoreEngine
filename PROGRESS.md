@@ -1,5 +1,41 @@
 # Codex evidence log
 
+## Stage 08 approved and checkpointed — 2026-11-29
+
+- The user reported that all seven Stage 08 manual checks passed and explicitly approved Stage 08. Recorded M08-01 through M08-07 in [MANUAL_TESTS.md](MANUAL_TESTS.md).
+- Gate rerun on Windows with `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 80 passed and three existing skips in 55.46 s. The skips cover restricted junction creation, the sandboxed loopback test, and opt-in live Ollama inference. Reviewed Stage 08 scope, acceptance evidence and outstanding limitations. No Stage 08 gate blockers remain.
+- Authorized checkpoint subject is “Complete Stage 08 testing and checkpoint Stage 07 implementation.” It includes the completed Stage 07 implementation with live Ollama and manual acceptance still pending. The user reported installing Ollama and pulling the model. Stage 07 manual testing is next, with Stage 09 pending.
+
+## Stage 08 manual handoff — 2026-11-29
+
+- The user approved the Stage 08 implementation plan. Implemented visual links for event, timed and choice edges, runtime graph validation, dialogue and objective panels, component search, undoable atmosphere presets, measured viewport statistics, and a cinematic camera and subtitle timeline.
+- Story Play starts the project's native room and streams bounded read-only debugging data. It uses the existing source approval gate and runs independently of Ollama. The sequencer previews inside the editor, saves with the graph, and plays on entry to its assigned node.
+- Windows x64, CPython 3.13.7, and the pinned development environment. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 80 passed and three skipped in 48.51 s. New tests exercised graph edits, validation and save/reopen, Qt search and selection, native fog and light colors, measured rendering, timeline interpolation and cue bounds, preview restoration, native playback and room-event telemetry, and the actual Qt-to-game process stream. The three skips were the existing restricted junction and loopback checks and opt-in live Ollama inference. The first two passed separately at earlier gates.
+- Generated both scratch fixtures with `.venv\Scripts\python.exe -m tools.stage08_fixture`, giving the invalid fixture the `--broken` flag. Both commands exited 0. Running the gameplay CLI on the broken graph exited 2 and identified `find_key` and `missing_node`. `pip check` exited 0 and `git diff --check` exited 0 with line-ending warnings.
+- Reviewed against [REVIEW.md](REVIEW.md), including invalid drafts and Play validation, Stage 06 graph compatibility, native camera lifecycle, Qt process teardown, source authority, and dependency impact. Stage 08 adds no dependencies or distributable assets. Standalone export remains a later gate. Story changes require explicit Project Save. Scene recovery remains separate. Loading a save on a cinematic node restarts the shot.
+- Stage 08 is awaiting the user's [M08-01 through M08-07 results](docs/stages/08-manual.md) and stage approval. Stage 07's live inference and acceptance remain pending.
+
+## Stage 08 plan revision — 2026-11-29
+
+The user requested explicit component-search and dialogue/objective editor coverage and added the cinematic sequencer to Stage 08. Revised the plan, acceptance matrix and draft manual guide. Added M08-05 through M08-07 to the manual record. Implementation remains pending.
+
+## Stage 08 plan review and sequencing — 2026-11-29
+
+The user authorized preparing Stage 08 ahead of Stage 07 acceptance while Ollama and its model install. Stage 08 is active for planning and does not depend on live inference. Stage 07 remains blocked on its live test and manual checks, with approval pending. Added the [Stage 08 plan](docs/stages/08-plan.md) and linked the [draft manual guide](docs/stages/08-manual.md). Implementation is pending plan review.
+
+## Stage 07 manual handoff — 2026-11-29
+
+- The user confirmed that gameplay tones were audible on wired headphones and speakers, with intermittent audio through their Bluetooth headphones. No game audio change was requested.
+- Implemented the loopback Ollama adapter, asynchronous editor requests, bounded scene/asset/story/SDK context, structured validation, a diff approval dock, and one undoable script-and-attachment transaction. Added the scratch room fixture and first-person Play command. It uses Stage 04 source approval and starts a separate game process independent of the provider.
+- Windows x64, CPython 3.13.7. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 76 passed and three skipped in 48.84 s. Context and safety checks, exact preview, cancellation, undo/redo, rollback and model-independent native door interaction were exercised. The simulated HTTP test was skipped in the network sandbox and passed separately with loopback permission in 1.49 s. The unchanged junction test passed at the previous gate. The remaining skip is real inference.
+- Generated a scratch room with `.venv\Scripts\python.exe -m tools.stage07_fixture <fresh-directory>`. Launched a saved room with its approved source digest and no Ollama connection, found the Windows game window, and closed it with exit 0. The known cursor-confinement warning appeared.
+- Checked the official Ollama 0.40.19 package using winget. The package-manager transfer remained at zero bytes. A verified-source direct download was projected to take over an hour at the observed throughput. Stopped the two test transfers before installation. Real inference remains unverified. The [manual guide](docs/stages/07-manual.md) includes the official setup and approved model. No model weights are bundled.
+- Reviewed against [REVIEW.md](REVIEW.md), including loopback routing, proposal validation, exact-source Play approval, transaction failures and offline runtime. The simulated providers and reviewed native test script are separate evidence from real model output.
+
+## Stage 07 kickoff — 2026-11-29
+
+Verified Stage 06 checkpoint `a7afecf`. Stage 07 is active. Added the [implementation plan and acceptance matrix](docs/stages/07-plan.md) and linked its [draft manual guide](docs/stages/07-manual.md). Provider and editor implementation remain pending.
+
 ## Stage 06 gate — 2026-11-29
 
 - The user confirmed M06-01 through M06-03 and explicitly stated that Stage 06 passed. Reviewed the narrative scope, prior review, manual evidence and Git diff. No open Stage 06 gate blockers remain.

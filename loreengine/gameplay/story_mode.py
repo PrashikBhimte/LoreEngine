@@ -1,5 +1,8 @@
 """Connect native room events, scenes and the HUD to a story slot."""
 
+import json
+from time import monotonic
+
 from loreengine.narrative.story import GraphError
 from loreengine.runtime.backend import FIXED_STEP
 
@@ -41,12 +44,19 @@ def load_slot(slot, *, checkpoint=False):
 
 
 class StoryWindow(GameWindow):
-    def __init__(self, game, story, slot):
+    def __init__(self, game, story, slot, *, debug=False):
         self.story, self.slot = story, slot
         self.pending = None
         self.notice = ""
         self._event_offset = 0
         self._story_widgets_ready = False
+        self.debug = debug
+        self._last_debug = None
+        self._next_debug = 0
+        self._entry = None
+        self.track = None
+        self.sequence_time = 0
+        self.caption = ""
         super().__init__(game)
         self.chapter_label = self._text("", (0, 0.79), 0.045, "accent")
         self.objective_label = self._text("", (0, 0.69), 0.048)
@@ -59,10 +69,46 @@ class StoryWindow(GameWindow):
         self.events.accept("f9", self.load)
         self.events.accept("f8", self.load, [True])
         self._story_widgets_ready = True
+        self._sync_sequence()
         self.refresh()
 
     def blocked(self):
-        return super().blocked() or self.story.node["kind"] in {"choice", "ending"}
+        return super().blocked() or self.track is not None or self.story.node["kind"] in {"choice", "ending"}
+
+    def _sync_sequence(self):
+        if self._entry != self.story.entry and self.pending is None:
+            self._entry = self.story.entry
+            self.track = self.story.graph.sequences.get(self.story.node.get("sequence"))
+            if self.track is not None:
+                self.game._clear_motion()
+                self.sequence_time = 0
+                self._sample_sequence()
+
+    def _sample_sequence(self):
+        pos, hpr, self.caption = self.track.sample(self.sequence_time)
+        self.runtime.view_camera.setPosHpr(self.runtime.scene_root, *pos, *hpr)
+
+    def _end_sequence(self):
+        self.track = None
+        self.caption = ""
+        self.runtime.view_camera.setPosHpr(0, 0, 0, 0, 0, 0)
+
+    def _publish(self):
+        now = monotonic()
+        if not self.debug or now < self._next_debug:
+            return
+        state = self.story.snapshot()
+        state.update(chapter=self.story.chapter, objective=self.story.node["objective"],
+                     objective_text=self.story.graph.objectives[self.story.node["objective"]],
+                     sequence=self.story.node.get("sequence") if self.track else None,
+                     sequence_time=round(self.sequence_time, 2) if self.track else None)
+        if state["remaining"] is not None:
+            state["remaining"] = round(state["remaining"], 2)
+        line = json.dumps(state, ensure_ascii=True, separators=(",", ":"))
+        if line != self._last_debug:
+            self._last_debug, self._next_debug = line, now + 0.1
+            if len(line) <= 16000:
+                print(f"LORE_STORY {line}", flush=True)
 
     def _quit_paused(self):
         if self.story.node["kind"] == "ending":
@@ -95,22 +141,36 @@ class StoryWindow(GameWindow):
 
     def update(self, seconds):
         ticks = self.runtime.simulation_ticks
+        in_sequence = self.track is not None
         super().update(seconds)
-        self._sync((self.runtime.simulation_ticks - ticks) * FIXED_STEP)
+        if in_sequence:
+            if not super().blocked() and self._foreground:
+                self.sequence_time += max(0, seconds)
+                if self.sequence_time >= self.track.duration:
+                    self._end_sequence()
+                else:
+                    self._sample_sequence()
+        else:
+            self._sync((self.runtime.simulation_ticks - ticks) * FIXED_STEP)
+            self._sync_sequence()
+        self.refresh()
+        self._publish()
 
     def choose(self, index):
-        if self.game.paused or self.game.note_open or self.pending is not None:
+        if self.track is not None or self.game.paused or self.game.note_open or self.pending is not None:
             return
         choices = self.story.choices()
         if 0 <= index < len(choices):
             chapter, scene = self.story.chapter, self.story.scene
             self.story.choose(choices[index][0])
             self._transition(chapter, scene)
+            self._sync_sequence()
             self.refresh()
 
     def save(self, checkpoint=False, sync=True):
-        if sync:
+        if sync and self.track is None:
             self._sync()
+            self._sync_sequence()
         if self.pending is not None:
             return
         try:
@@ -138,8 +198,12 @@ class StoryWindow(GameWindow):
         self._show_text(self.save_status, self.notice)
         modal = super().blocked()
         kind = story.node["kind"]
-        self._show_text(self.subtitle, story.node.get("subtitle", "") if kind == "delay" and not modal else "")
-        if modal or kind not in {"choice", "ending"}:
+        caption = self.caption if self.track else story.node.get("subtitle", "") if kind in {"event", "delay"} else ""
+        self._show_text(self.subtitle, caption if not modal else "")
+        if self.track and not modal:
+            self.crosshair.hide()
+            self._show_text(self.prompt, "")
+        if modal or self.track or kind not in {"choice", "ending"}:
             return
         self.modal.show()
         self.crosshair.hide()
