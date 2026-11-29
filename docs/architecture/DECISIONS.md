@@ -1,4 +1,8 @@
 # Architecture decisions
+
+## 2026-11-29 — Stage 01 runtime ownership
+
+The Panda3D backend instantiates a snapshot of the scene registry, parents native nodes by entity ID, and owns their lifecycle. Bullet updates the instantiated poses at 120 Hz. The runtime clamps catch-up to 100 ms per frame to bound work after a stall. Panda3D's event loop dispatches physical press and release events into held actions and clears them on loss of window focus. The initial backend supports one active camera, procedural box meshes and box colliders on root entities with unit scale. Stage 01 uses the existing pinned Panda3D dependency.
 ## 2026-11-29 — Stage 00 candidate contracts
 
 These contracts are proposed for stage approval. The probe under `spikes/stage00` is disposable.

@@ -18,12 +18,15 @@ Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 01 — Core runtime
-- [ ] M01-01 — Launch cube/ground demo. | Actual: not_run | Evidence: —
-- [ ] M01-02 — move camera. | Actual: not_run | Evidence: —
-- [ ] M01-03 — observe falling object and collision. | Actual: not_run | Evidence: —
-- [ ] M01-04 — close and relaunch without errors. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 01 manual test guide](docs/stages/01-manual.md).
+
+- [x] M01-01 — Launch cube/ground demo. | Actual: pass | Evidence: User confirmed the window opened, the cube dropped, and the demo continued to work when resized on Windows, 2026-11-29.
+- [x] M01-02 — move camera. | Actual: pass | Evidence: User confirmed the camera controls worked as expected, 2026-11-29.
+- [x] M01-03 — observe falling object and collision. | Actual: pass | Evidence: User confirmed the falling cube and collision check worked as expected, 2026-11-29.
+- [x] M01-04 — close and relaunch without errors. | Actual: pass | Evidence: User confirmed close and relaunch worked and control returned to the terminal, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 02 — Visual editor

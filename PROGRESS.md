@@ -1,5 +1,29 @@
 # Codex evidence log
 
+## Stage 01 gate — 2026-11-29
+
+The user passed M01-01 through M01-04 and stated “I approve the current stage.” The Windows check `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 23 passed in 12.03 s. Reviewed the Stage 01 scope, prior review, manual evidence and Git diff. There are no open Stage 01 blockers. The authorized checkpoint is the commit titled “Approve Stage 01 core runtime.” Commercial export remains subject to the separate Stage 00 release findings.
+
+## Stage 01 manual results — 2026-11-29
+
+The user explicitly passed M01-01 through M01-04 on Windows. The demo continued to work after resize, and the user reported that it felt smooth. Manual acceptance is 4/4. Stage approval remains pending.
+
+## Stage 01 manual handoff — 2026-11-29
+
+- Implemented native Panda3D rendering, Bullet rigid bodies, procedural mesh, camera, ambient/directional/point lighting, held keyboard actions, fixed-step timing, logging and context-managed teardown. The demo creates six entities and two rigid bodies.
+- Windows x64, CPython 3.13.7, Panda3D 1.10.16. `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 23 passed in 9.63 s. A01-01 covered registry and transforms. A01-02 covered gravity, collision, invalid elapsed time, bounded catch-up and reset. A01-03 covered held input, release, constructor failure cleanup and window shutdown. A01-04 sampled the native framebuffer for both demo meshes. The Stage 00 regression suite also passed.
+- Launched `.venv\Scripts\python.exe -m loreengine.runtime.demo` twice from the repository root. On both runs, waited for the named window and startup log, then sent native `WM_CLOSE`. Both runs logged shutdown and exited 0. The earlier automation posted close before startup completed and timed out. The final check waits for readiness.
+- Reviewed native resource cleanup, renderer/runtime dependencies, transform boundaries and timing limits against [REVIEW.md](REVIEW.md). No new dependency was introduced. `git diff --check` exited 0 with line-ending warnings. Physical keyboard handling and visual acceptance remain with the user's [manual guide](docs/stages/01-manual.md). Stage 01 is awaiting manual acceptance.
+
+## Stage 01 kickoff — 2026-11-29
+
+- Drafted [M01-01 through M01-04 procedures](docs/stages/01-manual.md) and linked them from the acceptance record. Demo launch and camera bindings are pending implementation. Repository instructions now require a manual guide at every stage kickoff.
+
+- Verified Stage 00 checkpoint `61d8b35`. Stage 01 is active. See [plan and acceptance matrix](docs/stages/01-plan.md).
+- Implemented the backend-independent scene registry with stable UUIDs, local transforms, parent validation and typed component ownership. Parent removal requires removing its children first. Transforms reject non-finite values and normalize nonzero XYZW quaternions.
+- `.venv\Scripts\python.exe -m pytest -q tests/unit spikes/stage00` exited 0 on Windows with 17 passed in 11.39 s, including 5 new scene unit cases and 12 Stage 00 regression cases.
+- Stage 01 integration and manual checks remain pending until the native runtime and cube/ground demo exist. Stage 01 changes are in the working tree outside the Stage 00 checkpoint.
+
 ## Stage 00 gate — 2026-11-29
 
 - The user passed M00-04 and explicitly stated, “i also approve the stage 00”. Manual acceptance is 4/4. Approval covers the Stage 00 feasibility gate.
