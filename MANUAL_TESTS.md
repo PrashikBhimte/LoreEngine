@@ -30,14 +30,17 @@ Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 02 — Visual editor
-- [ ] M02-01 — Select cube in viewport and hierarchy. | Actual: not_run | Evidence: —
-- [ ] M02-02 — move/rotate/scale. | Actual: not_run | Evidence: —
-- [ ] M02-03 — undo/redo. | Actual: not_run | Evidence: —
-- [ ] M02-04 — resize. | Actual: not_run | Evidence: —
-- [ ] M02-05 — play and stop. | Actual: not_run | Evidence: —
-- [ ] M02-06 — confirm original scene unchanged. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 02 manual test guide](docs/stages/02-manual.md).
+
+- [x] M02-01 — Select cube in viewport and hierarchy. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M02-02 — move/rotate/scale. | Actual: pass | Evidence: User confirmed the tools worked and could no longer reproduce the rapid middle-drag crash after the readback change on Windows, 2026-11-29.
+- [x] M02-03 — undo/redo. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M02-04 — resize. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M02-05 — play and stop. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M02-06 — confirm original scene unchanged. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 03 — Assets and projects

@@ -2,7 +2,7 @@
 
 - [x] Stage 00: Architecture and feasibility — see docs/stages/00.md
 - [x] Stage 01: Core runtime — see docs/stages/01.md
-- [ ] Stage 02: Visual editor — see docs/stages/02.md
+- [x] Stage 02: Visual editor — see docs/stages/02.md
 - [ ] Stage 03: Assets and projects — see docs/stages/03.md
 - [ ] Stage 04: Python SDK — see docs/stages/04.md
 - [ ] Stage 05: First-person gameplay — see docs/stages/05.md

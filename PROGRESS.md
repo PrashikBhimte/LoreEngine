@@ -1,5 +1,28 @@
 # Codex evidence log
 
+## Stage 02 gate — 2026-11-29
+
+The user confirmed that sustained rapid middle-drag no longer reproduced the editor exit and stated “stage 2 is also approved from me.” All six manual checks passed. The Windows gate run `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 33 passed in 21.41 s. Reviewed the scope, manual evidence, open findings and Git diff. The rapid-pan blocker is closed. The authorized checkpoint is the commit titled “Approve Stage 02 visual editor.”
+
+## Stage 02 rapid pan follow-up — 2026-11-29
+
+- The user passed M02-01 through M02-06 and reproducibly observed a silent editor exit during sustained rapid middle-drag. This remains a Stage 02 stability blocker until retested. The offscreen framebuffer warning was also observed.
+- Changed the viewport to coalesce render requests at a 33 ms minimum interval and use one native RAM readback texture per offscreen output. This bounds native readback work during bursts of mouse events. The original process exit cause was not reproduced in automation.
+- Added a Windows Qt stress test with over 100 synthetic pan moves over three seconds. It verifies that the editor stays open, the camera responds, readbacks are rate-limited, and the texture is reused. `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 33 passed in 19.69 s. `git diff --check` exited 0 with line-ending warnings. The [physical middle-drag retest](docs/stages/02-manual.md#middle-drag-crash-retest) remains open.
+
+## Stage 02 manual handoff — 2026-11-29
+
+- Implemented the dockable Qt editor, Panda3D viewport, mesh picking, synchronized hierarchy and inspector, axis gizmos, camera navigation, scene commands with undo/redo, console, and isolated Bullet play, pause and stop.
+- Windows x64, CPython 3.13.7, Panda3D 1.10.16, PySide6 Essentials 6.8.3. `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 32 passed in 16.58 s. A02-01 covered command history and selection. A02-02 checked Qt picking, field focus, resize paint pixels, all three gizmo modes and camera navigation. A02-03 checked create/duplicate/delete history and isolated play including scaled collisions, pause, resume and restoration.
+- Launched `.venv\Scripts\python.exe -m loreengine.editor` from the repository root, observed the named Windows window, then sent native `WM_CLOSE`. Exit 0 without a traceback. Panda3D printed the known offscreen framebuffer warning about the unavailable requested back buffer.
+- Reviewed the changes against [REVIEW.md](REVIEW.md). Fixed an undo-stack destruction traceback found during the first test run, then reran the tests and launch check. `git diff --check` exited 0 with line-ending warnings. The fixed-size frame and readback cadence are documented in the architecture decisions. Physical mouse behavior, live dock/edge resize and perceived responsiveness await the user's [manual tests](docs/stages/02-manual.md).
+
+## Stage 02 kickoff — 2026-11-29
+
+- Verified Stage 01 checkpoint `4486e3e`. Stage 02 is active. Its [plan](docs/stages/02-plan.md) and [draft manual guide](docs/stages/02-manual.md) define the acceptance checks.
+- Added an editor document with validated selection events and Qt command history for transforms. The tests cover selection notification, invalid IDs, undo/redo, no-op edits and replacing redo history after a divergent edit.
+- `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 on Windows with 25 passed in 11.65 s. Only the first Stage 02 automated check has been exercised. The editor window, viewport, manipulation tools and isolated play remain pending. Stage 02 changes remain in the working tree.
+
 ## Stage 01 gate — 2026-11-29
 
 The user passed M01-01 through M01-04 and stated “I approve the current stage.” The Windows check `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 23 passed in 12.03 s. Reviewed the Stage 01 scope, prior review, manual evidence and Git diff. There are no open Stage 01 blockers. The authorized checkpoint is the commit titled “Approve Stage 01 core runtime.” Commercial export remains subject to the separate Stage 00 release findings.

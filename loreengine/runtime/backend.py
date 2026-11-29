@@ -10,9 +10,12 @@ from panda3d.core import (
     AmbientLight as PandaAmbientLight,
     ClockObject,
     DirectionalLight as PandaDirectionalLight,
+    GraphicsBuffer,
+    GraphicsOutput,
     NodePath,
     PointLight as PandaPointLight,
     Quat,
+    Texture,
     Vec3,
     WindowProperties,
     loadPrcFileData,
@@ -48,8 +51,10 @@ class _Application(ShowBase):
 class Runtime:
     """Own native resources for a snapshot of a scene. Use as a context manager."""
 
-    def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True):
+    def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
+                 offscreen_size: tuple[int, int] | None = None):
         self._base = None
+        self._readback = None
         self._events = DirectObject()
         self._config = loadPrcFileData(
             "LoreEngine runtime",
@@ -65,17 +70,23 @@ class Runtime:
         try:
             self._base = _Application(windowType="none")
             self._root = self._base.render.attachNewNode("LoreEngine scene")
-            if window:
+            if window or offscreen_size is not None:
                 props = WindowProperties()
                 props.setTitle("LoreEngine | Stage 01 — Core Runtime")
-                props.setSize(1024, 720)
-                if not self._base.openDefaultWindow(props=props, type="onscreen"):
+                props.setSize(*(offscreen_size or (1024, 720)))
+                output_type = "offscreen" if offscreen_size is not None else "onscreen"
+                if not self._base.openDefaultWindow(props=props, type=output_type):
                     raise RuntimeError("Panda3D could not open the runtime window")
+                if offscreen_size is not None and not isinstance(self.window, GraphicsBuffer):
+                    raise RuntimeError("Panda3D did not create an offscreen buffer")
+                if offscreen_size is not None:
+                    self._readback = Texture("viewport readback")
+                    self.window.addRenderTexture(self._readback, GraphicsOutput.RTMCopyRam, GraphicsOutput.RTPColor)
                 self._base.disableMouse()
                 self._base.setBackgroundColor(0.075, 0.11, 0.18)
             for entity in scene.entities():
                 self._instantiate(entity, scene)
-            if window and self._camera is None:
+            if self.window is not None and self._camera is None:
                 raise ValueError("a graphical scene needs a Camera component")
             for key in CAMERA_KEYS:
                 self._events.accept(key, self.input.press, [key])
@@ -102,10 +113,7 @@ class Runtime:
             rigid.addShape(BulletBoxShape(Vec3(*body.size) * 0.5))
             rigid.setMass(body.mass)
             node = parent.attachNewNode(rigid)
-        node.setPos(*transform.position)
-        x, y, z, w = transform.rotation
-        node.setQuat(Quat(w, x, y, z))
-        node.setScale(*transform.scale)
+        self._apply_pose(node, transform)
         self._nodes[entity.id] = node
         if body is not None:
             self.world.attachRigidBody(rigid)
@@ -130,6 +138,32 @@ class Runtime:
     @property
     def window(self):
         return self._base.win if self._base is not None else None
+
+    @property
+    def view_camera(self):
+        return self._base.cam
+
+    @staticmethod
+    def _apply_pose(node, transform):
+        node.setPos(*transform.position)
+        x, y, z, w = transform.rotation
+        node.setQuat(Quat(w, x, y, z))
+        node.setScale(*transform.scale)
+
+    def entity_node(self, entity_id) -> NodePath:
+        return self._nodes[entity_id]
+
+    def set_preview_transform(self, entity_id, transform: Transform) -> None:
+        node = self.entity_node(entity_id)
+        if isinstance(node.node(), BulletRigidBodyNode):
+            raise ValueError("preview transforms cannot edit a physics body")
+        self._apply_pose(node, transform)
+
+    def render_texture(self):
+        if self._readback is None:
+            raise RuntimeError("render requires an offscreen readback buffer")
+        self._base.graphicsEngine.renderFrame()
+        return self._readback
 
     def position(self, entity_id) -> tuple[float, float, float]:
         return tuple(self._nodes[entity_id].getPos(self._root))
@@ -182,6 +216,9 @@ class Runtime:
         if self._base is not None:
             self._base.taskMgr.remove("LoreEngine runtime")
             self._root.clearLight()
+            if self._readback is not None:
+                self.window.clearRenderTextures()
+                self._readback = None
             self._base.destroy()
             self._root.removeNode()
             self._nodes.clear()

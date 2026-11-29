@@ -1,5 +1,5 @@
 {
-  "current_stage": 1,
+  "current_stage": 2,
   "stages": [
     {
       "id": 0,
@@ -26,15 +26,20 @@
       "review": "complete",
       "approval": "approved",
       "approval_date": "2026-11-29",
+      "checkpoint": "4486e3e",
       "blockers": []
     },
     {
       "id": 2,
       "name": "Visual editor",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "manual_guide": "docs/stages/02-manual.md",
+      "automated": "pass",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
+      "manual": "pass",
+      "manual_date": "2026-11-29",
       "blockers": []
     },
     {

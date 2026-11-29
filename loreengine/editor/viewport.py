@@ -1,0 +1,229 @@
+"""Qt presentation and interaction for the Panda3D viewport."""
+
+from dataclasses import replace
+from math import cos, hypot, radians, sin
+
+from panda3d.core import Point2, Point3, Quat, Vec3
+from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtWidgets import QWidget
+
+from loreengine.runtime.scene import Transform
+
+from .preview import Preview, VIEWPORT_SIZE
+
+
+AXES = (("X", QColor("#ff7979")), ("Y", QColor("#83e6a0")), ("Z", QColor("#80baff")))
+FRAME_INTERVAL_MS = 33
+
+
+class Viewport(QWidget):
+    def __init__(self, document):
+        super().__init__()
+        self.document = document
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumSize(200, 150)
+        self.mode = "Move"
+        self.playing = False
+        self.preview = None
+        self.frame = QImage()
+        self.target = Point3(0, 0, 2.4)
+        self.yaw, self.pitch, self.distance = 30.0, 19.0, 17.0
+        self._drag = None
+        self._navigation = None
+        self._render_timer = QTimer(
+            self, singleShot=True, interval=FRAME_INTERVAL_MS, timerType=Qt.TimerType.PreciseTimer,
+        )
+        self._render_timer.timeout.connect(self.render)
+        document.transform_changed.connect(self.update_transform)
+        document.selection_changed.connect(lambda _: self.update())
+        self.reload()
+
+    def reload(self, playing=False):
+        self.close_preview()
+        self.playing = playing
+        self.preview = Preview(self.document.scene, playing)
+        try:
+            self.update_camera()
+            self.render()
+        except BaseException:
+            self.close_preview()
+            raise
+
+    def close_preview(self):
+        self._render_timer.stop()
+        self._drag = self._navigation = None
+        if self.preview is not None:
+            self.preview.close()
+            self.preview = None
+
+    def update_transform(self, entity_id):
+        if self.preview is not None and not self.playing:
+            pose = self.document.scene.component(entity_id, Transform)
+            self.preview.runtime.set_preview_transform(entity_id, pose)
+            self.request_frame()
+
+    def update_camera(self):
+        yaw, pitch = radians(self.yaw), radians(self.pitch)
+        offset = Vec3(sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch))
+        self.preview.camera.setPos(self.target + offset * self.distance)
+        self.preview.camera.lookAt(self.target)
+        self.request_frame()
+
+    def request_frame(self):
+        if not self._render_timer.isActive():
+            self._render_timer.start()
+
+    def render(self):
+        self._render_timer.stop()
+        if self.preview is None:
+            return
+        texture = self.preview.runtime.render_texture()
+        if texture is None or not texture.hasRamImage():
+            raise RuntimeError("Could not read the Panda3D viewport")
+        width, height = texture.getXSize(), texture.getYSize()
+        pixels = bytes(texture.getRamImageAs("RGB"))
+        image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888)
+        self.frame = image.mirrored(False, True)
+        self.update()
+
+    def image_rect(self):
+        width, height = VIEWPORT_SIZE
+        scale = min(self.width() / width, self.height() / height)
+        return QRectF((self.width() - width * scale) / 2, (self.height() - height * scale) / 2,
+                      width * scale, height * scale)
+
+    def _project(self, node, point):
+        camera = self.preview.runtime.view_camera
+        projected = Point2()
+        if not self.preview.lens.project(camera.getRelativePoint(node, point), projected):
+            return None
+        rect = self.image_rect()
+        return QPointF(rect.left() + (1 + projected.x) * rect.width() / 2,
+                       rect.top() + (1 - projected.y) * rect.height() / 2)
+
+    def gizmo(self):
+        if self.playing or self.preview is None or self.document.selection is None:
+            return None, []
+        node = self.preview.runtime.entity_node(self.document.selection)
+        parent = node.getParent()
+        origin = node.getPos(parent)
+        start = self._project(parent, origin)
+        if start is None:
+            return None, []
+        handles = []
+        for axis in range(3):
+            offset = Vec3(0)
+            offset[axis] = max(1.6, self.distance / 9)
+            end = self._project(parent, origin + offset)
+            if end is not None and hypot(end.x() - start.x(), end.y() - start.y()) > 14:
+                handles.append((axis, end, offset[axis]))
+        return start, handles
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#20242b"))
+        if not self.frame.isNull():
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawImage(self.image_rect(), self.frame, QRectF(self.frame.rect()))
+        start, handles = self.gizmo()
+        if start is not None:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor("#ffffff"), 2))
+            painter.drawEllipse(start, 5, 5)
+            for axis, end, _ in handles:
+                label, color = AXES[axis]
+                painter.setPen(QPen(color, 2))
+                painter.drawLine(start, end)
+                painter.setBrush(color)
+                painter.drawEllipse(end, 4, 4)
+                painter.drawText(end + QPointF(6, -4), label)
+        painter.end()
+
+    def _begin_gizmo(self, point):
+        start, handles = self.gizmo()
+        if start is None:
+            return False
+        for axis, end, units in handles:
+            if hypot(point.x() - end.x(), point.y() - end.y()) <= 13:
+                entity = self.document.selection
+                before = self.document.scene.component(entity, Transform)
+                self._drag = (entity, before, point, end - start, axis, units)
+                return True
+        return False
+
+    def mousePressEvent(self, event):
+        self.setFocus()
+        point = event.position()
+        if event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+            self._navigation = (event.button(), point)
+        elif event.button() == Qt.MouseButton.LeftButton and not self.playing and self.preview is not None:
+            if self._begin_gizmo(point):
+                return
+            rect = self.image_rect()
+            entity = self.preview.pick(
+                2 * (point.x() - rect.left()) / rect.width() - 1,
+                1 - 2 * (point.y() - rect.top()) / rect.height(),
+            ) if rect.contains(point) else None
+            self.document.select(entity)
+
+    def _drag_pose(self, point):
+        _, before, origin, axis_vector, axis, units = self._drag
+        delta = point - origin
+        length = hypot(axis_vector.x(), axis_vector.y())
+        pixels = (delta.x() * axis_vector.x() + delta.y() * axis_vector.y()) / length
+        if self.mode == "Move":
+            position = list(before.position)
+            position[axis] += pixels * units / length
+            return replace(before, position=tuple(position))
+        if self.mode == "Scale":
+            scale = list(before.scale)
+            scale[axis] = max(0.05, scale[axis] + pixels / 70)
+            return replace(before, scale=tuple(scale))
+        direction = Vec3(0)
+        direction[axis] = 1
+        rotation = Quat()
+        rotation.setFromAxisAngle(pixels, direction)
+        x, y, z, w = before.rotation
+        result = Quat(w, x, y, z) * rotation
+        return replace(before, rotation=(result.getI(), result.getJ(), result.getK(), result.getR()))
+
+    def mouseMoveEvent(self, event):
+        point = event.position()
+        if self._drag is not None:
+            self.preview.runtime.set_preview_transform(self._drag[0], self._drag_pose(point))
+            self.request_frame()
+        elif self._navigation is not None:
+            button, previous = self._navigation
+            delta = point - previous
+            self._navigation = (button, point)
+            if button == Qt.MouseButton.RightButton:
+                self.yaw -= delta.x() * 0.45
+                self.pitch = max(-80, min(85, self.pitch + delta.y() * 0.45))
+            else:
+                rotation = self.preview.camera.getQuat()
+                self.target += rotation.xform(Vec3(-delta.x(), 0, delta.y())) * (self.distance / 600)
+            self.update_camera()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._drag is not None:
+            entity = self._drag[0]
+            pose = self._drag_pose(event.position())
+            self._drag = None
+            self.document.edit_transform(entity, pose)
+            self.update_transform(entity)
+        elif self._navigation is not None and self._navigation[0] == event.button():
+            self._navigation = None
+
+    def focusOutEvent(self, event):
+        if self._drag is not None:
+            entity = self._drag[0]
+            self._drag = None
+            self.update_transform(entity)
+        self._navigation = None
+        super().focusOutEvent(event)
+
+    def wheelEvent(self, event):
+        steps = event.angleDelta().y() / 120
+        self.distance = max(2, min(80, self.distance * 0.88 ** steps))
+        self.update_camera()

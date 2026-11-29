@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 02 editor preview and play
+
+Qt owns focus, dock layout and painting. The editor uses an 800 × 600 Panda3D offscreen buffer through the runtime backend. It requests a new readback on edits and camera motion and targets about 30 render updates per second during play. Qt scales the latest frame on resize. Picking uses Panda3D collision bounds, and Qt draws projected axis handles over the rendered view. The readback cost and large-scene editing performance remain unmeasured.
+
+The authoring document owns selection and the undo stack. Play creates its own native scene and Bullet world from authoring data. Box scale is baked into collision dimensions and applied to a visual child, so play accepts transformed rigid boxes without changing authoring transforms or the runtime's rigid-root contract. Pause suspends advancement and Stop rebuilds the authoring view.
+
 ## 2026-11-29 — Stage 01 runtime ownership
 
 The Panda3D backend instantiates a snapshot of the scene registry, parents native nodes by entity ID, and owns their lifecycle. Bullet updates the instantiated poses at 120 Hz. The runtime clamps catch-up to 100 ms per frame to bound work after a stall. Panda3D's event loop dispatches physical press and release events into held actions and clears them on loss of window focus. The initial backend supports one active camera, procedural box meshes and box colliders on root entities with unit scale. Stage 01 uses the existing pinned Panda3D dependency.
