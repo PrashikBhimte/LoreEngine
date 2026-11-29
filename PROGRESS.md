@@ -1,5 +1,26 @@
 # Codex evidence log
 
+## Stage 04 gate — 2026-11-29
+
+- The user passed M04-01 through M04-05 and explicitly stated “stage 4 is approved.” The example's continued rotation after landing is expected behaviour. No open Stage 04 gate blockers remain.
+- Reviewed the Stage 04 scope, prior review, exact-source trust boundary, native cleanup and Git diff. The Windows gate run `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 57 passed and one sandbox skip in 31.47 s. The temporary junction regression ran separately with permission and passed in 0.11 s. Audible WAV output remains unverified.
+- The authorized checkpoint is the commit titled “Approve Stage 04 Python SDK.”
+
+## Stage 04 manual results — 2026-11-29
+
+The user explicitly passed M04-01 through M04-05 on Windows. The cube stopped falling when it collided with the ground and continued rotating. The example applies a heading change on every simulation step during Play, so this is expected. Stage approval remains pending.
+
+## Stage 04 manual handoff — 2026-11-29
+
+- Implemented the public behaviour SDK, scalar inspector properties, entity and runtime services, session-scoped timers/events, and native Bullet collision/trigger callbacks. Added script attachment, highlighted source editing, diagnostics, and approval of exact compiled source before Play.
+- Windows x64, CPython 3.13.7, Panda3D 1.10.16, PySide6 Essentials 6.8.3. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 57 passed and one skip in 28.69 s. The skipped Windows junction check passed separately at the Stage 03 gate. A04-01 and A04-02 verified lifecycle, unsubscribe/cancel, overrides, module cleanup and reload, and callback exception isolation. A04-03 exercised the public entity, transform, input, impulse, velocity and light APIs and native Bullet contact and overlap transitions. A04-04 exercised the real Qt review dialog, saved overrides, source editing, Play/Stop restoration, syntax error reporting and replay.
+- Ran `.venv\Scripts\python.exe -m tools.stage04_fixture <fresh-directory>` and confirmed the printed project and script paths. Launched `.venv\Scripts\python.exe -m loreengine.editor` and closed the named Stage 04 window with native `WM_CLOSE`. Exit 0, no traceback, known offscreen framebuffer warning.
+- Reviewed against [REVIEW.md](REVIEW.md), including source containment, exact-source approval, prior project reopen behavior and native scene cleanup. No new dependencies. Audible Windows WAV output remains unverified. The [manual guide](docs/stages/04-manual.md) and [SDK reference](docs/sdk/README.md) are ready.
+
+## Stage 04 kickoff — 2026-11-29
+
+Verified Stage 03 checkpoint `ef676ca` and marked Stage 04 active. Added the [SDK plan and acceptance matrix](docs/stages/04-plan.md) and linked the [draft manual guide](docs/stages/04-manual.md) from the manual record. SDK implementation and Stage 04 tests are pending.
+
 ## Stage 03 gate — 2026-11-29
 
 - The user confirmed last-project reopening and stated “stage 3 is approved.” All three manual checks passed. Reviewed the Stage 03 scope, prior review, portability evidence and Git diff.

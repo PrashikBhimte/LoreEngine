@@ -55,13 +55,16 @@ Approval: approved by the user on 2026-11-29.
 Feedback: User confirmed automatic last-project reopening worked on Windows.
 
 ## Stage 04 — Python SDK
-- [ ] M04-01 — Attach rotation script. | Actual: not_run | Evidence: —
-- [ ] M04-02 — change speed in inspector. | Actual: not_run | Evidence: —
-- [ ] M04-03 — play. | Actual: not_run | Evidence: —
-- [ ] M04-04 — introduce syntax error and confirm useful diagnostics. | Actual: not_run | Evidence: —
-- [ ] M04-05 — fix and replay. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 04 manual test guide](docs/stages/04-manual.md).
+
+- [x] M04-01 — Attach rotation script. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M04-02 — change speed in inspector. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M04-03 — play. | Actual: pass | Evidence: User observed the cube land and continue rotating under script control on Windows, 2026-11-29.
+- [x] M04-04 — introduce syntax error and confirm useful diagnostics. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M04-05 — fix and replay. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 05 — First-person gameplay

@@ -15,6 +15,7 @@ from loreengine.runtime.scene import Transform
 
 from .document import EditorDocument
 from .projects import ProjectControls
+from .script_panel import ScriptControls
 from .viewport import FRAME_INTERVAL_MS, Viewport
 
 
@@ -89,7 +90,7 @@ class Inspector(QWidget):
 class EditorWindow(QMainWindow):
     def __init__(self, *, settings=None):
         super().__init__()
-        self.setWindowTitle("LoreEngine | Stage 03 Assets and Projects")
+        self.setWindowTitle("LoreEngine | Stage 04 Python SDK")
         self.resize(1240, 800)
         self.document = EditorDocument(make_demo_scene())
         self.viewport = Viewport(self.document)
@@ -111,6 +112,7 @@ class EditorWindow(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self._build_actions()
         self.projects = ProjectControls(self, settings)
+        self.scripts = ScriptControls(self)
         self.document.structure_changed.connect(self.structure_changed)
         self.document.selection_changed.connect(self.sync_hierarchy)
         self.hierarchy.currentItemChanged.connect(self.select_tree_item)
@@ -221,8 +223,14 @@ class EditorWindow(QMainWindow):
         if self.timer.isActive():
             return
         if not self.viewport.playing:
+            sources = self.scripts.prepare()
+            if sources is None:
+                return
             try:
+                self.projects.stop_audio()
                 self.viewport.reload(playing=True)
+                if sources:
+                    self.viewport.preview.runtime.enable_scripts(self.document.scene, sources)
             except (ValueError, RuntimeError) as exc:
                 self.console.appendPlainText(f"Could not start play: {exc}")
                 self.viewport.reload()

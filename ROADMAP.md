@@ -4,7 +4,7 @@
 - [x] Stage 01: Core runtime — see docs/stages/01.md
 - [x] Stage 02: Visual editor — see docs/stages/02.md
 - [x] Stage 03: Assets and projects — see docs/stages/03.md
-- [ ] Stage 04: Python SDK — see docs/stages/04.md
+- [x] Stage 04: Python SDK — see docs/stages/04.md
 - [ ] Stage 05: First-person gameplay — see docs/stages/05.md
 - [ ] Stage 06: Narrative runtime — see docs/stages/06.md
 - [ ] Stage 07: Local AI agent — see docs/stages/07.md

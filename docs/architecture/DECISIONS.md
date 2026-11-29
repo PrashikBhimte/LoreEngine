@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 04 script execution boundary
+
+Script bindings store a relative `scripts/` path and scalar overrides. The editor derives property metadata from the AST and compiles a source snapshot without importing the script. Play approval is scoped to the project, script path and SHA-256 of the exact source bytes in the current editor session. Reopening a project reads data only. Approved Python runs with the user's permissions.
+
+Each isolated runtime owns its behaviour instances, modules, events and timers. Events and timers dispatch at fixed simulation boundaries, and Bullet supplies rigid contact and ghost overlap transitions. Stop releases subscriptions, timers and modules before destroying the native scene. Script callbacks run on the runtime thread and should remain short.
+
 ## 2026-11-29 — Stage 03 project storage
 
 The project owns one versioned `project.json` manifest with a scene UUID, entity UUIDs, typed components and an asset registry. Asset IDs refer to project-relative files under `assets/<id>/`. Imports copy validated local resources into independent bundles. The pinned glTF converter supports direct local BIN buffers and PNG/JPEG images, and the importer rejects external URLs and encoded resource paths. Provenance is recorded as supplied by the author.

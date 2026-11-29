@@ -9,7 +9,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from loreengine.assets.codec import decode_scene
 from loreengine.assets.project import Provenance, read_json
 from loreengine.runtime.scene import Scene, Transform
-from loreengine.runtime.components import BoxBody, BoxMesh, MaterialOverride, ModelAsset
+from loreengine.runtime.components import BoxBody, BoxMesh, MaterialOverride, ModelAsset, ScriptBinding
 
 
 def _copy_entity(source, target, entity, *, entity_id, parent, name):
@@ -117,6 +117,12 @@ class EditorDocument(QObject):
         if material not in after.components(entity_id):
             after.set_component(entity_id, material)
             self.history.push(_SceneCommand(self, "Edit material", after, entity_id))
+
+    def edit_script(self, entity_id, binding: ScriptBinding):
+        after = copy_scene(self.scene)
+        if binding not in after.components(entity_id):
+            after.set_component(entity_id, binding)
+            self.history.push(_SceneCommand(self, "Edit script attachment", after, entity_id))
 
     def place_asset(self, asset_id, position=None):
         if self.project is None:

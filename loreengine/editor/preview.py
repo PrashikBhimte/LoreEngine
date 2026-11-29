@@ -8,7 +8,7 @@ from panda3d.core import (
 )
 
 from loreengine.runtime.backend import Runtime
-from loreengine.runtime.components import BoxBody, BoxMesh, Camera, ModelAsset
+from loreengine.runtime.components import BoxBody, BoxMesh, Camera, ModelAsset, ScriptBinding, TriggerBox
 from loreengine.runtime.scene import Scene, Transform
 
 
@@ -42,6 +42,10 @@ def preview_scene(source: Scene, playing: bool) -> tuple[Scene, object]:
             if playing and body is not None:
                 scene.add_component(entity.id, body)
         for component in components:
+            if isinstance(component, ScriptBinding):
+                continue
+            if isinstance(component, TriggerBox) and not playing:
+                continue
             if not isinstance(component, (Transform, BoxBody, Camera)):
                 scene.add_component(visual_id, component)
     camera_id = uuid4()

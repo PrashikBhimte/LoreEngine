@@ -1,15 +1,16 @@
 from time import monotonic
+from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
+from PySide6.QtCore import QPoint, QPointF, QSettings, QTimer, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit, QMessageBox, QPlainTextEdit
 
 from loreengine.editor.window import EditorWindow
 from loreengine.editor.projects import LAST_PROJECT_KEY
 from loreengine.assets.project import Project, Provenance
-from loreengine.runtime.components import MaterialOverride, ModelAsset
+from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
 from loreengine.runtime.demo import CUBE_ID, GROUND_ID
 from loreengine.runtime.scene import Transform
 from tools.stage03_fixture import generate
@@ -291,3 +292,72 @@ def test_last_project_reopens_and_moved_path_falls_back(tmp_path):
         assert window.projects.settings.value(LAST_PROJECT_KEY) == str(moved)
     finally:
         window.close()
+
+
+def test_script_attachment_review_property_approval_and_replay(editor, tmp_path):
+    controls = editor.projects
+    document = editor.document
+    scripts = editor.scripts
+    project = Project.create(tmp_path / "project", document.scene)
+    controls.set_project(project)
+    script = project.resolve("scripts/rotate.py")
+    script.parent.mkdir()
+    example = (Path(__file__).resolve().parents[2] / "examples/rotate.py").read_text(encoding="utf-8")
+    marker = tmp_path / "trusted-execution.txt"
+    # In this test the marker is the only extra top-level effect.
+    source = example + f"\nfrom pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n"
+    script.write_text(source, encoding="utf-8")
+    document.select(CUBE_ID)
+    scripts.attach_path("scripts/rotate.py")
+    field = scripts.panel.findChild(QLineEdit, "scriptProperty_speed")
+    assert field.text() == "45.0"
+    field.setText("90")
+    QTest.keyClick(field, Qt.Key.Key_Return)
+    assert dict(document.scene.component(CUBE_ID, ScriptBinding).overrides) == {"speed": 90.0}
+    assert not marker.exists()
+    assert controls.save_current()
+    controls.set_project(Project.open(project.root))
+    assert not marker.exists()
+    document.select(CUBE_ID)
+
+    def answer_review(button):
+        modal = QApplication.activeModalWidget()
+        assert isinstance(modal, QMessageBox)
+        assert "scripts/rotate.py" in modal.detailedText()
+        modal.button(button).click()
+
+    QTimer.singleShot(0, lambda: answer_review(QMessageBox.StandardButton.Cancel))
+    editor.play_action.trigger()
+    assert not editor.viewport.playing
+    assert not marker.exists()
+    QTimer.singleShot(0, lambda: answer_review(QMessageBox.StandardButton.Ok))
+    authored = document.scene.component(CUBE_ID, Transform)
+    editor.play_action.trigger()
+    assert marker.read_text() == "ran"
+    QTest.qWait(200)
+    assert editor.viewport.preview.runtime.entity_node(CUBE_ID).getH() > 2
+    editor.stop_action.trigger()
+    assert document.scene.component(CUBE_ID, Transform) == authored
+
+    bad = source.replace("def on_update(self, seconds):", "def on_update(self, seconds)")
+
+    def save_invalid_source():
+        modal = QApplication.activeModalWidget()
+        text = modal.findChild(QPlainTextEdit)
+        assert text.toPlainText() == source
+        text.setPlainText(bad)
+        modal.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+
+    QTimer.singleShot(0, save_invalid_source)
+    scripts.edit.click()
+    assert script.read_text(encoding="utf-8") == bad
+    editor.play_action.trigger()
+    assert not editor.viewport.playing
+    assert "scripts/rotate.py:" in editor.console.toPlainText()
+    assert "expected ':'" in editor.console.toPlainText()
+    scripts.save_source("scripts/rotate.py", source + "\n# corrected\n")
+    QTimer.singleShot(0, lambda: answer_review(QMessageBox.StandardButton.Ok))
+    editor.play_action.trigger()
+    QTest.qWait(180)
+    assert editor.viewport.preview.runtime.entity_node(CUBE_ID).getH() > 2
+    editor.stop_action.trigger()

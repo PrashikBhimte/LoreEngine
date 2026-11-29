@@ -1,5 +1,5 @@
 {
-  "current_stage": 3,
+  "current_stage": 4,
   "stages": [
     {
       "id": 0,
@@ -47,6 +47,7 @@
       "id": 3,
       "name": "Assets and projects",
       "status": "approved",
+      "checkpoint": "ef676ca",
       "manual_guide": "docs/stages/03-manual.md",
       "manual": "pass",
       "manual_date": "2026-11-29",
@@ -59,10 +60,14 @@
     {
       "id": 4,
       "name": "Python SDK",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "manual_guide": "docs/stages/04-manual.md",
+      "manual": "pass",
+      "manual_date": "2026-11-29",
+      "automated": "pass",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
       "blockers": []
     },
     {

@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from loreengine.runtime.scene import Transform
+from loreengine.runtime.backend import CAMERA_KEYS
 
 from .preview import Preview, VIEWPORT_SIZE
 
@@ -17,6 +18,10 @@ from .preview import Preview, VIEWPORT_SIZE
 AXES = (("X", QColor("#ff7979")), ("Y", QColor("#83e6a0")), ("Z", QColor("#80baff")))
 FRAME_INTERVAL_MS = 33
 ASSET_MIME = "application/x-loreengine-asset"
+ARROW_KEYS = {
+    Qt.Key.Key_Left: "arrow_left", Qt.Key.Key_Right: "arrow_right",
+    Qt.Key.Key_Up: "arrow_up", Qt.Key.Key_Down: "arrow_down",
+}
 
 
 class Viewport(QWidget):
@@ -258,7 +263,24 @@ class Viewport(QWidget):
             self._drag = None
             self.update_transform(entity)
         self._navigation = None
+        if self.preview is not None and self.playing:
+            self.preview.runtime.input.clear()
         super().focusOutEvent(event)
+
+    def keyPressEvent(self, event):
+        key = ARROW_KEYS.get(event.key(), event.text().lower())
+        if self.playing and key in CAMERA_KEYS:
+            self.preview.runtime.input.press(key)
+        else:
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        key = ARROW_KEYS.get(event.key(), event.text().lower())
+        if self.playing and key in CAMERA_KEYS:
+            if not event.isAutoRepeat():
+                self.preview.runtime.input.release(key)
+        else:
+            super().keyReleaseEvent(event)
 
     def wheelEvent(self, event):
         steps = event.angleDelta().y() / 120

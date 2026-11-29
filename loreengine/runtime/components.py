@@ -75,3 +75,33 @@ class MaterialOverride:
             if any(not 0 <= value <= 1 for value in tint):
                 raise ValueError("material tint channels must be between zero and one")
             object.__setattr__(self, "tint", tint)
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptBinding:
+    path: str
+    overrides: tuple[tuple[str, bool | int | float | str], ...] = ()
+
+    def __post_init__(self):
+        if not isinstance(self.path, str) or not self.path.startswith("scripts/") or not self.path.endswith(".py"):
+            raise ValueError("script must be a .py file under scripts/")
+        pairs = tuple(tuple(pair) for pair in self.overrides)
+        keys = set()
+        for name, value in pairs:
+            if not isinstance(name, str) or name in keys or type(value) not in (str, bool, int, float):
+                raise ValueError("script overrides require unique scalar properties")
+            if type(value) is float and not isfinite(value):
+                raise ValueError("script overrides require finite values")
+            keys.add(name)
+        object.__setattr__(self, "overrides", pairs)
+
+
+@dataclass(frozen=True, slots=True)
+class TriggerBox:
+    size: tuple[float, float, float]
+
+    def __post_init__(self):
+        size = _finite_vector(self.size, 3, "trigger size")
+        if min(size) <= 0:
+            raise ValueError("trigger size must be positive")
+        object.__setattr__(self, "size", size)

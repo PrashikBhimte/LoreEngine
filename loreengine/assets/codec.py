@@ -5,6 +5,7 @@ from uuid import UUID
 
 from loreengine.runtime.components import (
     AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+    ScriptBinding, TriggerBox,
 )
 from loreengine.runtime.scene import Scene, Transform
 
@@ -13,6 +14,7 @@ COMPONENT_TYPES = {
     "box_mesh": BoxMesh, "box_body": BoxBody, "camera": Camera,
     "ambient_light": AmbientLight, "directional_light": DirectionalLight, "point_light": PointLight,
     "model": ModelAsset, "material": MaterialOverride,
+    "script": ScriptBinding, "trigger_box": TriggerBox,
 }
 COMPONENT_NAMES = {kind: name for name, kind in COMPONENT_TYPES.items()}
 

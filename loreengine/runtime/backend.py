@@ -2,10 +2,11 @@
 
 import logging
 from math import isfinite
+import sys
 
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.ShowBase import ShowBase
-from panda3d.bullet import BulletBoxShape, BulletRigidBodyNode, BulletWorld
+from panda3d.bullet import BulletBoxShape, BulletGhostNode, BulletRigidBodyNode, BulletWorld
 from panda3d.core import (
     AmbientLight as PandaAmbientLight,
     ClockObject,
@@ -24,11 +25,12 @@ from panda3d.core import (
 )
 
 from .components import (
-    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight, TriggerBox,
 )
 from .geometry import box_geometry
 from .input import InputState
-from .scene import Scene, Transform
+from .scene import Scene, Transform, _finite_vector
+from .scripts import ScriptSession
 
 
 LOG = logging.getLogger(__name__)
@@ -64,6 +66,14 @@ class Runtime:
             f"audio-library-name null\nsync-video {'true' if sync_video else 'false'}",
         )
         self._nodes = {}
+        self._names = {}
+        self._ids_by_body = {}
+        self._entity_lights = {}
+        self._ghosts = {}
+        self._contacts = set()
+        self._overlaps = set()
+        self._scripts = None
+        self._audio_playing = False
         self._project = project
         self._warn = report_warning or LOG.warning
         self._bodies = []
@@ -120,9 +130,11 @@ class Runtime:
             node = parent.attachNewNode(rigid)
         self._apply_pose(node, transform)
         self._nodes[entity.id] = node
+        self._names[entity.id] = entity.name
         if body is not None:
             self.world.attachRigidBody(rigid)
             self._bodies.append(rigid)
+            self._ids_by_body[rigid] = entity.id
         for component in components:
             if isinstance(component, BoxMesh):
                 mesh = node.attachNewNode(box_geometry(component.size))
@@ -139,8 +151,17 @@ class Runtime:
                 light.setColor(component.color)
                 path = node.attachNewNode(light)
                 self._root.setLight(path)
+                self._entity_lights.setdefault(entity.id, []).append(light)
             elif isinstance(component, ModelAsset):
                 self._load_model(node, entity.name, component)
+            elif isinstance(component, TriggerBox):
+                if body is not None:
+                    raise ValueError("a trigger and a rigid body require separate entities")
+                ghost = BulletGhostNode(entity.name + " trigger")
+                ghost.addShape(BulletBoxShape(Vec3(*component.size) * 0.5))
+                node.attachNewNode(ghost)
+                self.world.attachGhost(ghost)
+                self._ghosts[entity.id] = ghost
         material = next((item for item in components if isinstance(item, MaterialOverride)), None)
         if material is not None:
             self._apply_material(node, entity.name, material)
@@ -204,6 +225,104 @@ class Runtime:
     def position(self, entity_id) -> tuple[float, float, float]:
         return tuple(self._nodes[entity_id].getPos(self._root))
 
+    def enable_scripts(self, scene, approved_sources):
+        """Start one session from the compiled source snapshots approved by the caller."""
+        if self._base is None or self._scripts is not None:
+            raise RuntimeError("this runtime cannot start another script session")
+        self._scripts = ScriptSession(self, self._warn)
+        self._scripts.start(scene, approved_sources)
+
+    def script_name(self, entity_id):
+        return self._names[entity_id]
+
+    def script_find(self, name):
+        return next((entity_id for entity_id, current in self._names.items() if current == name), None)
+
+    def script_transform(self, entity_id):
+        node = self.entity_node(entity_id)
+        quat = node.getQuat()
+        return Transform(tuple(node.getPos()), (quat.getI(), quat.getJ(), quat.getK(), quat.getR()),
+                         tuple(node.getScale()))
+
+    def set_script_transform(self, entity_id, transform):
+        if not isinstance(transform, Transform):
+            raise TypeError("expected a Transform")
+        node = self.entity_node(entity_id)
+        body = node.node()
+        if isinstance(body, BulletRigidBodyNode) and transform.scale != (1, 1, 1):
+            raise ValueError("runtime rigid bodies require unit scale")
+        self._apply_pose(node, transform)
+        self._wake_body(body)
+
+    def rotate_entity(self, entity_id, heading, pitch, roll):
+        delta = _finite_vector((heading, pitch, roll), 3, "rotation")
+        node = self.entity_node(entity_id)
+        if any(delta):
+            node.setHpr(node.getHpr() + Vec3(*delta))
+            self._wake_body(node.node())
+
+    @staticmethod
+    def _wake_body(node):
+        if isinstance(node, BulletRigidBodyNode):
+            node.setTransformDirty()
+            node.setActive(True)
+
+    def _script_body(self, entity_id):
+        node = self.entity_node(entity_id).node()
+        if not isinstance(node, BulletRigidBodyNode):
+            raise ValueError("entity has no rigid body")
+        return node
+
+    def script_velocity(self, entity_id):
+        return tuple(self._script_body(entity_id).getLinearVelocity())
+
+    def script_impulse(self, entity_id, impulse):
+        body = self._script_body(entity_id)
+        if body.getMass() <= 0:
+            raise ValueError("impulse requires a dynamic body")
+        body.setActive(True)
+        body.applyCentralImpulse(Vec3(*_finite_vector(impulse, 3, "impulse")))
+
+    def script_light(self, entity_id, color):
+        rgba = _finite_vector(color, 4, "light color")
+        if entity_id not in self._entity_lights:
+            raise ValueError("entity has no light")
+        for light in self._entity_lights[entity_id]:
+            light.setColor(rgba)
+
+    def script_audio(self, asset_id):
+        if self._project is None or sys.platform != "win32":
+            raise RuntimeError("WAV audio requires a Windows project")
+        import winsound
+
+        path = self._project.path(asset_id, "audio")
+        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        self._audio_playing = True
+
+    def _dispatch_contacts(self):
+        collisions = set()
+        for manifold in self.world.getManifolds():
+            first = self._ids_by_body.get(manifold.getNode0())
+            second = self._ids_by_body.get(manifold.getNode1())
+            if first is not None and second is not None and any(
+                point.getDistance() <= 0 for point in manifold.getManifoldPoints()
+            ):
+                collisions.add(tuple(sorted((first, second))))
+        overlaps = {
+            (owner, self._ids_by_body[node])
+            for owner, ghost in self._ghosts.items()
+            for node in ghost.getOverlappingNodes() if node in self._ids_by_body
+        }
+        for base, current, previous in (
+            ("collision", collisions, self._contacts), ("trigger", overlaps, self._overlaps),
+        ):
+            for suffix, changed in (("enter", current - previous), ("exit", previous - current)):
+                phase = f"on_{base}_{suffix}"
+                for first, second in sorted(changed):
+                    self._scripts.contact(phase, first, second)
+                    self._scripts.contact(phase, second, first)
+        self._contacts, self._overlaps = collisions, overlaps
+
     def _window_event(self, window):
         if window == self.window and not window.getProperties().getForeground():
             self.input.clear()
@@ -216,7 +335,11 @@ class Runtime:
         elapsed = min(seconds, MAX_FRAME_TIME)
         self._accumulator += elapsed
         while self._accumulator >= FIXED_STEP:
+            if self._scripts is not None:
+                self._scripts.step(FIXED_STEP)
             self.world.doPhysics(FIXED_STEP, 0)
+            if self._scripts is not None:
+                self._dispatch_contacts()
             self._accumulator -= FIXED_STEP
         if self._camera is not None:
             self._move_camera(elapsed)
@@ -244,11 +367,23 @@ class Runtime:
         self._base.run()
 
     def close(self) -> None:
+        if self._scripts is not None:
+            self._scripts.close()
+            self._scripts = None
+        if self._audio_playing:
+            import winsound
+
+            winsound.PlaySound(None, winsound.SND_ASYNC)
+            self._audio_playing = False
         self._events.ignoreAll()
         self.input.clear()
+        for ghost in self._ghosts.values():
+            self.world.removeGhost(ghost)
+        self._ghosts.clear()
         for body in self._bodies:
             self.world.removeRigidBody(body)
         self._bodies.clear()
+        self._ids_by_body.clear()
         if self._base is not None:
             self._base.taskMgr.remove("LoreEngine runtime")
             self._root.clearLight()
@@ -258,6 +393,8 @@ class Runtime:
             self._base.destroy()
             self._root.removeNode()
             self._nodes.clear()
+            self._names.clear()
+            self._entity_lights.clear()
             self._camera = None
             self._base = None
             LOG.info("Stopped runtime")
