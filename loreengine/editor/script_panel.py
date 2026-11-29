@@ -78,7 +78,15 @@ class ScriptControls(QObject):
 
     def refresh(self, *_):
         while self.fields.rowCount():
-            self.fields.removeRow(0)
+            row = self.fields.takeRow(0)
+            for item in (row.fieldItem, row.labelItem):
+                if item is not None:
+                    widget = item.widget()
+                    widget.setObjectName("")
+                    widget.hide()
+                    # Return may be the event that triggered this refresh.
+                    # Let Qt finish dispatching it before destroying the field.
+                    widget.deleteLater()
         binding = self.binding()
         can_attach = self.document.project is not None and self.document.selection is not None
         self.attach.setEnabled(can_attach)

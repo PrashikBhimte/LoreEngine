@@ -1,0 +1,176 @@
+"""Native first-person movement and interactions for the Stage 05 room."""
+
+import logging
+
+from panda3d.bullet import BulletBoxShape, BulletCapsuleShape, BulletCharacterControllerNode, BulletGhostNode, ZUp
+from panda3d.core import BitMask32, PerspectiveLens, Point3, Quat, Spotlight, Vec3
+
+from loreengine.runtime.scene import Transform
+
+from .room import DOOR, KEY, NOTE, ROOM_LIGHT, SPAWN, SWITCH
+
+
+LOG = logging.getLogger(__name__)
+PLAYER_MASK = BitMask32.bit(0)
+RAY_MASK = BitMask32.bit(1)
+RANGE = 2.4
+EYE_HEIGHT = 0.63
+
+
+class RoomSession:
+    def __init__(self, runtime, cues=None):
+        self.runtime = runtime
+        self.cues = cues or {}
+        self.inventory = set()
+        self.door_open = False
+        self.note_open = False
+        self.paused = False
+        self.flashlight_on = False
+        self.room_light_on = True
+        self.exit_reached = False
+        self.events = []
+        self.message = ""
+        self.message_time = 0.0
+        self.yaw = 0.0
+        self.pitch = 0.0
+        capsule = BulletCapsuleShape(0.32, 1.0, ZUp)
+        self.player = BulletCharacterControllerNode(capsule, 0.25, "player")
+        self.player.setGravity(9.81)
+        self.path = runtime.scene_root.attachNewNode(self.player)
+        self.path.setCollideMask(PLAYER_MASK)
+        self.path.setPos(*SPAWN)
+        runtime.world.attachCharacter(self.player)
+
+        self.exit = BulletGhostNode("exit")
+        self.exit.addShape(BulletBoxShape(Vec3(0.95, 0.75, 1.45)))
+        self.exit_path = runtime.scene_root.attachNewNode(self.exit)
+        self.exit_path.setCollideMask(PLAYER_MASK)
+        self.exit_path.setPos(0, 6.7, 1.45)
+        runtime.world.attachGhost(self.exit)
+        self.camera = runtime.view_camera
+        self.aim = self.path.attachNewNode("player aim")
+        self.aim.setZ(EYE_HEIGHT)
+        if self.camera is not None:
+            self.camera.reparentTo(self.aim)
+            self.camera.setPosHpr(0, 0, 0, 0, 0, 0)
+            # The player can stand much closer to a wall than the one-meter
+            # default near plane. Keep the room's depth range tight.
+            self.camera.node().getLens().setNearFar(0.05, 60)
+        spot = Spotlight("flashlight")
+        lens = PerspectiveLens()
+        lens.setFov(38)
+        lens.setNearFar(0.1, 14)
+        spot.setLens(lens)
+        spot.setColor((1.05, 1.0, 0.86, 1))
+        spot.setAttenuation((0.45, 0.10, 0.025))
+        self.flashlight = self.aim.attachNewNode(spot)
+        self.room_light = runtime.entity_node(ROOM_LIGHT).find("**/+PointLight")
+        self.targets = {
+            runtime.entity_node(KEY).node(): "key",
+            runtime.entity_node(DOOR).node(): "door",
+            runtime.entity_node(NOTE).node(): "note",
+            runtime.entity_node(SWITCH).node(): "switch",
+        }
+
+    def look(self, yaw, pitch):
+        self.yaw = yaw % 360
+        self.pitch = max(-85.0, min(85.0, pitch))
+        self.aim.setHpr(self.yaw, self.pitch, 0)
+
+    def target(self):
+        origin = self.aim.getPos(self.runtime.scene_root)
+        forward = self.aim.getQuat(self.runtime.scene_root).getForward()
+        ray = self.runtime.world.rayTestClosest(origin, origin + forward * RANGE, RAY_MASK)
+        return self.targets.get(ray.getNode()) if ray.hasHit() else None
+
+    def notify(self, message):
+        self.message = message
+        self.message_time = 2.5
+
+    def _sound(self, name):
+        if name in self.cues:
+            try:
+                self.runtime.script_audio(self.cues[name])
+            except (RuntimeError, OSError, ValueError) as exc:
+                LOG.warning("Could not play %s cue: %s", name, exc)
+
+    def interact(self):
+        if self.paused or self.note_open:
+            return
+        target = self.target()
+        if target == "key" and "brass" not in self.inventory:
+            self.inventory.add("brass")
+            self.runtime.hide_rigid_entity(KEY)
+            self.events.append("key_collected")
+            self.notify("Brass key collected")
+            self._sound("key")
+        elif target == "door" and not self.door_open:
+            if "brass" not in self.inventory:
+                self.notify("Locked. The door needs the brass key.")
+                return
+            self.runtime.set_script_transform(DOOR, Transform(position=(2.1, 5, 1.36)))
+            self.door_open = True
+            self.events.append("door_opened")
+            self.notify("Door unlocked")
+            self._sound("door")
+        elif target == "note":
+            self.note_open = True
+            self._clear_motion()
+        elif target == "switch":
+            self.room_light_on = not self.room_light_on
+            if self.room_light_on:
+                self.runtime.scene_root.setLight(self.room_light)
+            else:
+                self.runtime.scene_root.clearLight(self.room_light)
+            self._sound("switch")
+
+    def toggle_flashlight(self):
+        if self.paused or self.note_open:
+            return
+        self.flashlight_on = not self.flashlight_on
+        if self.flashlight_on:
+            self.runtime.scene_root.setLight(self.flashlight)
+        else:
+            self.runtime.scene_root.clearLight(self.flashlight)
+
+    def _clear_motion(self):
+        self.runtime.input.clear()
+        self.player.setLinearMovement(Vec3(0), False)
+
+    def escape(self):
+        if self.note_open:
+            self.note_open = False
+        else:
+            self.paused = not self.paused
+        self._clear_motion()
+
+    def lose_focus(self):
+        if not self.note_open:
+            self.paused = True
+        self._clear_motion()
+
+    def update(self, seconds):
+        if self.paused or self.note_open:
+            return
+        axis = self.runtime.input.axis
+        motion = Vec3(axis("right", "left"), axis("forward", "backward"), 0)
+        motion.normalize()
+        heading = Quat()
+        heading.setHpr((self.yaw, 0, 0))
+        self.player.setLinearMovement(heading.xform(motion) * 3.7, False)
+        self.runtime.advance(seconds)
+        self.message_time = max(0, self.message_time - min(seconds, 0.1))
+        if not self.exit_reached and self.player in self.exit.getOverlappingNodes():
+            self.exit_reached = True
+            self.events.append("exit_entered")
+            self.notify("Exit reached")
+            LOG.info("Exit trigger entered")
+
+    def close(self):
+        if self.camera is not None:
+            self.camera.reparentTo(self.runtime.scene_root)
+        self.runtime.scene_root.clearLight(self.flashlight)
+        self.runtime.world.removeGhost(self.exit)
+        self.runtime.world.removeCharacter(self.player)
+        self.exit_path.removeNode()
+        self.path.removeNode()

@@ -1,5 +1,38 @@
 # Codex evidence log
 
+## Stage 05 gate — 2026-11-29
+
+- The user passed M05-01 through M05-07, confirmed the close-up camera retest, and explicitly stated “i approve the stage 5 now.”
+- Reviewed the native gameplay, prior review, release-gate documentation and diff. The Windows gate run `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 65 passed and one sandbox skip in 34.05 s. The junction check passed separately with permission in 0.10 s. Windows accepted the WAV playback call, and audibility was not separately reported. No open Stage 05 gate blockers remain.
+- The authorized checkpoint is the commit titled “Approve Stage 05 first-person gameplay.”
+
+## Stage 05 manual retest — 2026-11-29
+
+The user confirmed the close-up camera fix on Windows and reported that the rest of the demo still worked. Manual acceptance is 7/7. The latest automated run passed 65 checks, with the known junction check skipped in the sandbox and previously verified separately. Stage 05 is ready for explicit approval.
+
+## Stage 05 close-up visual follow-up — 2026-11-29
+
+- The user passed M05-01 through M05-07 on Windows and reported that walls and the closed door clipped out of view at contact distance while still blocking movement.
+- Reproduced the rendering change using the default one-meter camera near plane. Set the room camera's depth range to 0.05–60 m. Added two native framebuffer regression cases that walk into solid surfaces and compare the corrected view against the old near plane. Bullet collision is still asserted at contact.
+- `.venv\Scripts\python.exe -m pytest -q tests/integration/test_gameplay.py` exited 0 with 8 passed in 6.33 s. The full Windows suite `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 65 passed and one sandbox junction skip in 31.31 s. That junction regression previously passed separately. `git diff --check` exited 0 with line-ending warnings.
+- Manual results remain 7/7. Close-up visual confirmation on the user's desktop and stage approval remain pending.
+
+## Stage 05 manual handoff — 2026-11-29
+
+- Implemented the standalone first-person room with a native Bullet capsule, raycast prompts, key inventory, a sliding locked door, exit trigger, note, light switch, flashlight, HUD and pause.
+- Windows x64, CPython 3.13.7 and Panda3D 1.10.16. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 63 passed and one sandbox junction skip in 34.73 s. That unchanged junction regression passed separately during the Stage 04 gate. The six new tests covered gravity, wall and door collision, pause, range and occlusion, duplicate-pickup prevention, the complete key-to-exit route, note and switch state, native HUD and flashlight framebuffer contrast, and valid imported WAV cues.
+- Ran `.venv\Scripts\python.exe -m loreengine.gameplay`, found the named window and sent native `WM_CLOSE`. Exit 0, no traceback. Panda3D warned that it could not confine the cursor in the automation session. The gameplay code also recenters the pointer, and physical mouse capture remains a manual check. A separate smoke check called the SDK's Windows playback backend for the generated key WAV. Windows accepted it with exit 0, and audibility remains part of M05-03.
+- The first full regression run hit a Windows access violation during the Stage 04 Inspector Return-key test. The field had been destroyed while Qt was dispatching its event. Deferred field destruction until dispatch ends, verified the editor and gameplay tests together, then reran the full suite successfully.
+- Reviewed against [REVIEW.md](REVIEW.md). `git diff --check` exited 0 with line-ending warnings. No new dependencies. Original room cues and geometry have a [fixture license](docs/stages/05-fixture-license.md). The [Stage 05 guide](docs/stages/05-manual.md) is ready for M05-01 through M05-07.
+
+## Redistribution follow-up — 2026-11-29
+
+Recorded the Cg and native dependency work in the [Stage 09 export gate](docs/stages/09.md#gate) and the final payload review in the [Stage 10 release gate](docs/stages/10.md#gate). This finding affects external redistribution and remains open. It does not block local Stage 05 development. No code changed.
+
+## Stage 05 plan review — 2026-11-29
+
+Verified Stage 04 checkpoint `560e80d`. Stage 05 is active for planning. Prepared the [first-person gameplay plan and acceptance matrix](docs/stages/05-plan.md) and linked the [draft manual guide](docs/stages/05-manual.md). Implementation awaits review as requested.
+
 ## Stage 04 gate — 2026-11-29
 
 - The user passed M04-01 through M04-05 and explicitly stated “stage 4 is approved.” The example's continued rotation after landing is expected behaviour. No open Stage 04 gate blockers remain.

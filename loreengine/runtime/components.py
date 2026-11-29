@@ -11,11 +11,14 @@ from .scene import _finite_vector
 class BoxMesh:
     size: tuple[float, float, float]
     color: tuple[float, float, float, float]
+    segment_size: float | None = None
 
     def __post_init__(self):
         size = _finite_vector(self.size, 3, "mesh size")
         if min(size) <= 0:
             raise ValueError("mesh size must be positive")
+        if self.segment_size is not None and (not isfinite(self.segment_size) or self.segment_size <= 0):
+            raise ValueError("mesh segment size must be positive and finite")
         object.__setattr__(self, "size", size)
         object.__setattr__(self, "color", _finite_vector(self.color, 4, "mesh color"))
 

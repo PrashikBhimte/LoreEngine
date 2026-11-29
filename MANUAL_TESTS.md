@@ -68,16 +68,21 @@ Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 05 — First-person gameplay
-- [ ] M05-01 — Walk around room. | Actual: not_run | Evidence: —
-- [ ] M05-02 — verify walls block movement. | Actual: not_run | Evidence: —
-- [ ] M05-03 — collect key. | Actual: not_run | Evidence: —
-- [ ] M05-04 — unlock door. | Actual: not_run | Evidence: —
-- [ ] M05-05 — read note. | Actual: not_run | Evidence: —
-- [ ] M05-06 — toggle flashlight. | Actual: not_run | Evidence: —
-- [ ] M05-07 — pause/resume. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 05 manual test guide](docs/stages/05-manual.md).
+
+- [x] M05-01 — Walk around room. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M05-02 — verify walls block movement. | Actual: pass | Evidence: User confirmed walls stopped movement and reported visual clipping at contact distance on Windows, 2026-11-29.
+- [x] M05-03 — collect key. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M05-04 — unlock door. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M05-05 — read note. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M05-06 — toggle flashlight. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M05-07 — pause/resume. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
+
+Close-up visual retest passed on Windows, 2026-11-29. The user could no longer see through the wall and reported that the rest of the demo still worked. Audio was included in the manual procedure, but the user did not separately report whether they heard the cues.
 
 ## Stage 06 — Narrative runtime
 - [ ] M06-01 — Play two branches to distinct endings. | Actual: not_run | Evidence: —

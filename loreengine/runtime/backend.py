@@ -57,7 +57,8 @@ class Runtime:
     """Own native resources for a snapshot of a scene. Use as a context manager."""
 
     def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
-                 offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None):
+                 offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None,
+                 camera_controls: bool = True):
         self._base = None
         self._readback = None
         self._events = DirectObject()
@@ -79,6 +80,8 @@ class Runtime:
         self._bodies = []
         self._camera = None
         self._accumulator = 0.0
+        self._frame_driver = None
+        self._camera_controls = camera_controls
         self.input = InputState(CAMERA_KEYS)
         self.world = BulletWorld()
         self.world.setGravity(Vec3(0, 0, -9.81))
@@ -103,10 +106,11 @@ class Runtime:
                 self._instantiate(entity, scene)
             if self.window is not None and self._camera is None:
                 raise ValueError("a graphical scene needs a Camera component")
-            for key in CAMERA_KEYS:
-                self._events.accept(key, self.input.press, [key])
-                self._events.accept(key + "-up", self.input.release, [key])
-            self._events.accept("escape", self._base.taskMgr.stop)
+            if camera_controls:
+                for key in CAMERA_KEYS:
+                    self._events.accept(key, self.input.press, [key])
+                    self._events.accept(key + "-up", self.input.release, [key])
+                self._events.accept("escape", self._base.taskMgr.stop)
             self._events.accept("window-event", self._window_event)
             self._base.taskMgr.add(self._tick, "LoreEngine runtime")
             LOG.info("Started runtime with %d entities and %d rigid bodies", len(self._nodes), len(self._bodies))
@@ -137,7 +141,7 @@ class Runtime:
             self._ids_by_body[rigid] = entity.id
         for component in components:
             if isinstance(component, BoxMesh):
-                mesh = node.attachNewNode(box_geometry(component.size))
+                mesh = node.attachNewNode(box_geometry(component.size, component.segment_size))
                 mesh.setColor(*component.color)
             elif isinstance(component, Camera):
                 if self._camera is not None:
@@ -199,6 +203,28 @@ class Runtime:
     @property
     def view_camera(self):
         return self._base.cam
+
+    @property
+    def scene_root(self):
+        return self._root
+
+    @property
+    def overlay_root(self):
+        return self._base.aspect2d
+
+    def set_frame_driver(self, callback):
+        self._frame_driver = callback
+
+    def request_stop(self):
+        self._base.taskMgr.stop()
+
+    def hide_rigid_entity(self, entity_id):
+        body = self._script_body(entity_id)
+        if body in self._bodies:
+            self.world.removeRigidBody(body)
+            self._bodies.remove(body)
+            self._ids_by_body.pop(body, None)
+        self.entity_node(entity_id).hide()
 
     @staticmethod
     def _apply_pose(node, transform):
@@ -341,7 +367,7 @@ class Runtime:
             if self._scripts is not None:
                 self._dispatch_contacts()
             self._accumulator -= FIXED_STEP
-        if self._camera is not None:
+        if self._camera_controls and self._camera is not None:
             self._move_camera(elapsed)
 
     def _move_camera(self, elapsed: float):
@@ -358,7 +384,11 @@ class Runtime:
             camera.setP(max(-85, min(85, camera.getP() + pitch)))
 
     def _tick(self, task):
-        self.advance(ClockObject.getGlobalClock().getDt())
+        elapsed = ClockObject.getGlobalClock().getDt()
+        if self._frame_driver is None:
+            self.advance(elapsed)
+        else:
+            self._frame_driver(elapsed)
         return task.cont
 
     def run(self) -> None:
@@ -367,6 +397,7 @@ class Runtime:
         self._base.run()
 
     def close(self) -> None:
+        self._frame_driver = None
         if self._scripts is not None:
             self._scripts.close()
             self._scripts = None

@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 05 first-person room
+
+The standalone room uses the runtime frame driver, a native Bullet capsule, and the existing fixed-step world. A ray mask excludes the player and exit trigger so the first solid surface governs interaction and occlusion. Door and pickup changes update native colliders. Gameplay events are session-local.
+
+Panda3D owns the HUD and mouse capture. Pause and the note overlay suspend simulation, clear held movement and release the pointer. Subdivided room faces give the native spotlight enough vertices to show a localized beam. Interaction cues are generated PCM WAV assets and use the same Windows playback implementation as the Python SDK.
+
 ## 2026-11-29 — Stage 04 script execution boundary
 
 Script bindings store a relative `scripts/` path and scalar overrides. The editor derives property metadata from the AST and compiles a source snapshot without importing the script. Play approval is scoped to the project, script path and SHA-256 of the exact source bytes in the current editor session. Reopening a project reads data only. Approved Python runs with the user's permissions.

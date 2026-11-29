@@ -1,0 +1,228 @@
+from math import atan2, degrees, hypot
+import wave
+
+import pytest
+from direct.showbase.MessengerGlobal import messenger
+from panda3d.core import PNMImage
+
+from loreengine.gameplay.room import DOOR, KEY, NOTE, SWITCH, make_room, prepare_audio
+from loreengine.gameplay.session import RoomSession
+from loreengine.gameplay.window import GameWindow
+from loreengine.runtime.backend import FIXED_STEP, Runtime
+
+
+@pytest.fixture
+def game():
+    with Runtime(make_room(), window=False, camera_controls=False) as runtime:
+        session = RoomSession(runtime)
+        try:
+            advance(session, 1.0)
+            yield session
+        finally:
+            session.close()
+
+
+def advance(game, seconds):
+    for _ in range(round(seconds / FIXED_STEP)):
+        game.update(FIXED_STEP)
+
+
+def walk_to(game, x, y):
+    game.runtime.input.press("w")
+    try:
+        for _ in range(480):
+            position = game.path.getPos()
+            dx, dy = x - position.x, y - position.y
+            if hypot(dx, dy) < 0.09:
+                return
+            game.look(degrees(atan2(-dx, dy)), 0)
+            game.update(FIXED_STEP)
+    finally:
+        game.runtime.input.release("w")
+    pytest.fail(f"Could not reach {(x, y)} from {game.path.getPos()}")
+
+
+def aim_at(game, entity_id):
+    origin = game.aim.getPos(game.runtime.scene_root)
+    x, y, z = game.runtime.position(entity_id)
+    dx, dy = x - origin.x, y - origin.y
+    game.look(degrees(atan2(-dx, dy)), degrees(atan2(z - origin.z, hypot(dx, dy))))
+
+
+def test_character_hits_wall_and_pause_stops_time(game):
+    assert game.path.getZ() == pytest.approx(0.78, abs=0.04)
+    game.look(90, 0)
+    game.runtime.input.press("w")
+    advance(game, 2)
+    assert -4.65 < game.path.getX() < -4.3
+    x = game.path.getX()
+    game.notify("Pending")
+    game.escape()
+    timer = game.message_time
+    advance(game, 1)
+    assert game.path.getX() == x
+    assert game.message_time == timer
+    assert not game.runtime.input.active("forward")
+    game.escape()
+    advance(game, 0.25)
+    assert game.message_time < timer
+    game.lose_focus()
+    assert game.paused
+
+
+def test_native_key_door_scenario_and_exit_trigger(game):
+    aim_at(game, DOOR)
+    assert game.target() is None
+    walk_to(game, 0, 3.9)
+    aim_at(game, DOOR)
+    assert game.target() == "door"
+    game.interact()
+    assert not game.door_open
+    assert "Locked" in game.message
+    game.runtime.input.press("w")
+    advance(game, 0.75)
+    game.runtime.input.release("w")
+    assert game.path.getY() < 4.65
+    assert not game.exit_reached
+
+    walk_to(game, 0, -2.2)
+    walk_to(game, -2.8, -2.2)
+    aim_at(game, KEY)
+    assert game.target() == "key"
+    game.interact()
+    game.interact()
+    assert game.target() != "key"
+    assert game.inventory == {"brass"}
+    assert game.events == ["key_collected"]
+
+    walk_to(game, 0, -2.2)
+    walk_to(game, 0, 3.9)
+    aim_at(game, DOOR)
+    game.interact()
+    assert game.door_open
+    walk_to(game, 0, 6.9)
+    assert game.exit_reached
+    assert game.events == ["key_collected", "door_opened", "exit_entered"]
+
+
+def test_nearest_solid_occludes_target_and_note_closes_without_pausing(game):
+    walk_to(game, -2.8, 0.7)
+    aim_at(game, KEY)
+    # Aim low enough that the pedestal is closer than the key.
+    game.look(game.yaw, -22)
+    assert game.target() is None
+    game.interact()
+    assert not game.inventory
+    walk_to(game, 0, 0.4)
+    walk_to(game, 2.55, -0.9)
+    aim_at(game, NOTE)
+    assert game.target() == "note"
+    game.interact()
+    assert game.note_open
+    before = tuple(game.path.getPos())
+    game.runtime.input.press("w")
+    advance(game, 0.5)
+    assert tuple(game.path.getPos()) == before
+    game.escape()
+    assert not game.note_open and not game.paused
+
+
+def test_switch_and_flashlight_change_native_scene_lighting(game):
+    walk_to(game, 0, 3.1)
+    walk_to(game, 3.6, 3.1)
+    aim_at(game, SWITCH)
+    assert game.target() == "switch"
+    game.interact()
+    assert not game.room_light_on
+    assert not game.runtime.scene_root.hasLight(game.room_light)
+    game.toggle_flashlight()
+    assert game.runtime.scene_root.hasLight(game.flashlight)
+    game.toggle_flashlight()
+    assert not game.runtime.scene_root.hasLight(game.flashlight)
+    game.interact()
+    assert game.runtime.scene_root.hasLight(game.room_light)
+
+
+def test_cues_are_valid_imported_project_wavs(tmp_path):
+    project, cues = prepare_audio(tmp_path, make_room())
+    assert set(cues) == {"key", "door", "switch"}
+    for asset_id in cues.values():
+        path = project.path(asset_id, "audio")
+        with wave.open(str(path), "rb") as audio:
+            assert audio.getframerate() == 16000
+            assert audio.getnframes() == 4000
+            assert any(audio.readframes(4000))
+
+
+def test_native_window_hud_and_pause_update():
+    with Runtime(make_room(), camera_controls=False, sync_video=False) as runtime:
+        game = RoomSession(runtime)
+        hud = GameWindow(game)
+        try:
+            advance(game, 1)
+            hud.refresh()
+            assert hud.inventory.getText() == "Find the brass key"
+            runtime.window.getGsg().getEngine().renderFrame()
+            image = PNMImage()
+            assert runtime.window.getScreenshot(image)
+            colors = {
+                tuple(image.getXel(x, y))
+                for x in range(0, image.getXSize(), 24)
+                for y in range(0, image.getYSize(), 24)
+            }
+            assert len(colors) > 4
+            walk_to(game, 0, 3.55)
+            game.look(0, 0)
+            hud.refresh()
+            engine = runtime.window.getGsg().getEngine()
+            engine.renderFrame()
+            assert runtime.window.getScreenshot(image)
+            point = (image.getXSize() // 2 + 30, image.getYSize() // 2 - 30)
+            unlit = sum(image.getXel(*point))
+            game.toggle_flashlight()
+            engine.renderFrame()
+            assert runtime.window.getScreenshot(image)
+            assert sum(image.getXel(*point)) > unlit + 0.15
+            messenger.send("escape")
+            hud.refresh()
+            assert hud.modal_title.getText() == "Paused"
+            assert not hud.modal.isHidden()
+            assert hud.crosshair.isHidden()
+            messenger.send("escape")
+            hud.refresh()
+            assert hud.modal.isHidden()
+        finally:
+            hud.close()
+            game.close()
+
+
+@pytest.mark.parametrize("surface", ["wall", "door"])
+def test_first_person_camera_renders_solid_at_contact_distance(surface):
+    with Runtime(make_room(), camera_controls=False, sync_video=False) as runtime:
+        game = RoomSession(runtime)
+        try:
+            advance(game, 1)
+            game.look(90 if surface == "wall" else 0, 0)
+            runtime.input.press("w")
+            advance(game, 3)
+            runtime.input.release("w")
+            if surface == "wall":
+                assert -4.65 < game.path.getX() < -4.3
+            else:
+                assert 4.4 < game.path.getY() < 4.65
+            engine = runtime.window.getGsg().getEngine()
+            image = PNMImage()
+            engine.renderFrame()
+            assert runtime.window.getScreenshot(image)
+            center = image.getXSize() // 2, image.getYSize() // 2
+            visible_surface = tuple(image.getXel(*center))
+            lens = game.camera.node().getLens()
+            assert lens.getNear() == pytest.approx(0.05)
+            # Reproduce the former clipping against the same native scene.
+            lens.setNear(1.0)
+            engine.renderFrame()
+            assert runtime.window.getScreenshot(image)
+            clipped_surface = tuple(image.getXel(*center))
+            assert sum(abs(a - b) for a, b in zip(visible_surface, clipped_surface)) > 0.13
+        finally:
+            game.close()
