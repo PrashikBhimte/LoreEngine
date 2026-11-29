@@ -1,0 +1,104 @@
+{
+  "current_stage": 0,
+  "stages": [
+    {
+      "id": 0,
+      "name": "Architecture and feasibility",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 1,
+      "name": "Core runtime",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 2,
+      "name": "Visual editor",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 3,
+      "name": "Assets and projects",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 4,
+      "name": "Python SDK",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 5,
+      "name": "First-person gameplay",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 6,
+      "name": "Narrative runtime",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 7,
+      "name": "Local AI agent",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 8,
+      "name": "Advanced authoring",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 9,
+      "name": "Standalone export",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 10,
+      "name": "Demo and release",
+      "status": "pending",
+      "automated": "not_run",
+      "review": "not_run",
+      "approval": "pending",
+      "blockers": []
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# Independent review prompt
+Review current stage against requirements and actual diff. Run relevant tests and regression suite. Inspect placeholders, errors, API compatibility, resource leaks, security, performance, license changes and packaging. Report severity, file references, reproduction, expected vs actual and targeted fixes. Distinguish verified from unverified. Do not start next stage. Ask for approval of scope changes. Update evidence log and request manual acceptance.
