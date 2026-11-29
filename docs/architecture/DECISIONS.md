@@ -1,2 +1,33 @@
 # Architecture decisions
-Record date, decision, alternatives, evidence, consequences and approval. Proposed stack is not yet verified.
+## 2026-11-29 — Stage 00 candidate contracts
+
+These contracts are proposed for stage approval. The probe under `spikes/stage00` is disposable.
+
+| Module | Boundary |
+| --- | --- |
+| runtime | Owns native scene, render and physics lifecycle. Accepts validated scene data and input actions. Exposes events and snapshots. |
+| sdk | Exposes stable entity IDs, transforms, action events and commands through backend-independent Python interfaces. |
+| gameplay | Implements player actions and interactions using the SDK. |
+| narrative | Evaluates ordered events against a versioned graph and serializes flags, objective state and current graph position. |
+| editor | Owns command history and editable scene. Play uses a separate runtime snapshot. Qt owns the editor event loop and schedules bounded engine steps. |
+| assets | Resolves project-relative asset paths and reports import errors with asset IDs. |
+| intelligence | Produces structured proposals through an optional local provider. Apply via reviewed editor commands with undo. |
+| exporter | Stages runtime, assets, reviewed game scripts, and notices. Editor and AI dependencies stay outside the export. |
+
+### Scene v1 proposal
+
+Root fields are `schema_version: 1`, `scene_id`, `entities`, and optional `metadata`. Each entity has a unique stable UUID, name, optional parent UUID, and local transform with position in meters, quaternion in XYZW order, and scale. Basis is right-handed, Z up, +Y forward. Components use string type keys and typed JSON payloads. Asset records resolve forward-slash paths relative to the project root. Validate finite transforms, duplicate IDs, missing references, parent cycles, unsupported versions and paths that resolve outside the project before instantiation. Preserve authoring metadata across supported-version round trips. Use explicit migrations and validate before replacing the on-disk scene.
+
+### SDK lifecycle
+
+Validate and instantiate the scene, create script instances, call `on_start(context)`, dispatch ordered `on_event(event)` callbacks during the simulation, then call `on_stop()` and release subscriptions during teardown. Native code owns physics and rendering. Deliver script errors with entity ID and traceback. Scripts are trusted Python. Review AI proposals before any authorized script execution.
+
+### Platform and risks
+
+Windows x64 and CPython 3.13 are the initial evaluation target. Linux remains an unverified target. Test native parenting, DPI, input routing and window teardown on interactive Windows. If native embedding fails, compare a separate viewport window and Dear ImGui before selecting an editor path. If frozen builds cannot carry reviewed scripts reliably, evaluate an explicit build-time script manifest or a relocatable runtime distribution. Verify real GLB geometry and material conversion before adopting the importer for production. Measure frame timing and editor responsiveness on integrated graphics before making performance claims. Exact binary provenance, native dependency notices and LGPL distribution obligations remain release blockers until resolved. See the stage evidence log for actual test results.
+
+The stock Windows wheel passed the native, Qt and frozen launch checks. Keep it as a feasibility artifact. The proposed commercial path is to evaluate a source-built Panda3D wheel with Cg disabled, retain GLSL, regenerate the native inventory, and rerun the deployment checks. This requires a reproducible Windows native build and clean-machine verification. [Panda3D build options](https://github.com/panda3d/panda3d/blob/master/doc/INSTALL)
+
+### Qt viewport presentation follow-up
+
+The native Win32 child passed scripted framebuffer checks but failed live resizing on the user's Windows desktop. The parent clipping workaround produced repeated paint fragments. The revised probe gives Qt sole ownership of widget composition and input. Panda3D renders the same scene in an offscreen buffer and sends a frame to Qt at startup and after rotation. The fixed 640 × 480 buffer scales proportionally on resize. The user confirmed the revised probe passed M00-02 on Windows. A production viewport would need dynamic sizing and measured readback latency or a shared GPU surface before adopting this path for continuous play.

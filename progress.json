@@ -4,11 +4,15 @@
     {
       "id": 0,
       "name": "Architecture and feasibility",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
-      "blockers": []
+      "status": "approved",
+      "automated": "pass",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
+      "blockers": [],
+      "release_blockers": [
+        "Commercial export is blocked by unverified NVIDIA Cg redistribution rights and unresolved native provenance. The stock build is a local feasibility artifact."
+      ]
     },
     {
       "id": 1,

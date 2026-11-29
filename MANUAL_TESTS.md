@@ -2,12 +2,19 @@
 Mark checks only after personal testing. Record actual result, OS, date, evidence and feedback. Codex may transcribe only explicit user results.
 
 ## Stage 00 — Architecture and feasibility
-- [ ] M00-01 — Launch native window and embedded viewport. | Actual: not_run | Evidence: —
-- [ ] M00-02 — resize, focus and close. | Actual: not_run | Evidence: —
-- [ ] M00-03 — launch packaged sample from clean directory. | Actual: not_run | Evidence: —
-- [ ] M00-04 — review architecture and licensing decisions. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 00 setup, fixtures, steps and expected results](docs/stages/00-manual.md).
+
+- [x] M00-01 — Launch native window and embedded viewport. | Actual: pass | Evidence: User reported both windows opened and rendered the card on Windows, 2026-11-29. Screenshots 1 and 2.
+- [x] M00-02 — resize, focus and close. | Actual: pass | Evidence: User confirmed all M00-02 steps worked with the Qt offscreen viewport on Windows, 2026-11-29. Terminal reported a framebuffer format warning.
+- [x] M00-03 — launch packaged sample from clean directory. | Actual: pass | Evidence: User reported successful launch from the copied sample in PowerShell and File Explorer on the same Windows machine. Space, Escape, resize and title-bar close worked, 2026-11-29.
+- [x] M00-04 — review architecture and licensing decisions. | Actual: pass | Evidence: User confirmed review and passed the check on 2026-11-29.
+
+M00-02 first retest, 2026-11-29: Escape and single-click focus transfer worked. Enlarging the native-child Qt window still made the card disappear.
+
+M00-02 second retest, 2026-11-29: Native-child enlargement produced black stripes, clipping and repeated text-field fragments across the host. User screenshot confirms the corruption.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 01 — Core runtime

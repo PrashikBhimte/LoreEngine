@@ -1,4 +1,42 @@
 # Codex evidence log
-No implementation or tests have been performed.
 
-For each session record stage, changes, commands/results, environment, evidence, blockers, decisions, next actions and requested manual checks.
+## Stage 00 gate — 2026-11-29
+
+- The user passed M00-04 and explicitly stated, “i also approve the stage 00”. Manual acceptance is 4/4. Approval covers the Stage 00 feasibility gate.
+- Re-ran `.venv\Scripts\python.exe -m pytest -q spikes/stage00` on Windows. Exit 0, 12 passed in 15.04 s. Reviewed the documented manual outcomes, architecture, license evidence, and Git diff. No unresolved critical blocker remains for local runtime development.
+- The stock feasibility executable remains blocked for commercial redistribution due to NVIDIA Cg and unresolved native provenance. The documented Cg-free alternative remains unverified. Clean-machine deployment and production viewport performance remain open.
+- The Git commit titled “Approve Stage 00 architecture and feasibility” is the authorized checkpoint.
+
+### Stage 00 manual acceptance update — 2026-11-29
+
+The user confirmed M00-02 passed on Windows with the offscreen Qt viewport. Panda3D reported that the offscreen buffer supplied 32-bit depth and 8-bit RGBA channels without the requested back buffer. The user observed no functional impact. M00-04 and stage approval remain pending.
+## 2026-11-29 — Stage 00
+
+- Environment: Windows NT 10.0.26300.0 x64 target, CPython 3.13.7 from its absolute install path. The PATH alias failed to start and `py -3.13` returned exit 1 with no installed Python found. The absolute interpreter successfully created `.venv`.
+- Plan and acceptance matrix: [00-plan.md](docs/stages/00-plan.md). Candidate contracts: [DECISIONS.md](docs/architecture/DECISIONS.md). Manual procedures: [00-manual.md](docs/stages/00-manual.md).
+- Sandbox install: `.venv\Scripts\python.exe -m pip install --disable-pip-version-check -r spikes/stage00/requirements-dev.txt` initially exited 1 with DNS error 11001. The network-enabled retry with `--retries 0` exited 0. The resolved transitives were added to the dev pins. `.venv\Scripts\python.exe -m pip check` exited 0 with no broken requirements.
+- Syntax and whitespace: `.venv\Scripts\python.exe -m compileall -q spikes/stage00` and `git diff --check` exited 0. Git reported line-ending conversion warnings.
+- Build command from `spikes/stage00`: `..\..\.venv\Scripts\python.exe setup.py build_apps` with network access. Exit 0, produced the console executable and sample asset under `build/win_amd64`. Warned about `api-ms-win-core-path-l1-1-0.dll` referenced by `python313.dll` and freezer modules `_bootlocale`, `_path.CompleteDirs`, `_path.Path`, `_posixsubprocess`, and `grp`. The relocated launch passed on this host. Compatibility on a separate Windows machine remains unverified.
+- Automated suite from root: `.venv\Scripts\python.exe -m pytest -q spikes/stage00`. Exit 0, 11 passed in 17.84 s. Verified pinned imports and Bullet initialization, generated GLB triangle geometry, installed license evidence, native framebuffer and behavior dispatch, invalid CLI argument, actual Windows Qt child ownership, resize, focus and teardown, and frozen launch from an unrelated working directory with a restricted PATH and no Python variables. Removing the copied sample asset triggered the expected startup failure. Automated focus covered the Qt field. Physical keyboard transfer remains manual.
+- Payload inspection: `Get-ChildItem spikes/stage00/build/win_amd64 -Recurse -File`, `Get-FileHash -Algorithm SHA256` on the deploy wheel, wheel metadata and Windows file-version inspection. The Panda3D CPython 3.13 Windows x64 wheel SHA-256 was `0e505261bb58d8402d0099c291f1a3459acfdd38f3e7d666e72aa2e1ea5dc46f`. The sample contained Panda3D/OpenGL, NVIDIA Cg, CPython, OpenSSL and Microsoft runtime components. Qt, Bullet and OpenAL were absent from this minimal export.
+- Review against REVIEW.md: inspected the disposable probe and tracked changes, verified the actual runtime paths and reran the full suite. No production interfaces or generated gameplay code execution were added. Release blocker: stock export includes NVIDIA Cg, which lacks verified redistribution rights and approval for this project. Reproduce with `Get-ChildItem spikes/stage00/build/win_amd64/cg*.dll`. Expected a candidate payload with an approved inventory. Actual includes two Cg DLLs. Proposed fix is recorded in the architecture decisions. Qt module licensing and full native provenance remain open for commercial distribution. Stage 00 feasibility can be reviewed now, and the generated payload is for local validation.
+- Manual results and approval remain pending. Stage 01 is inactive.
+
+## 2026-11-29 — Stage 00 Qt manual follow-up
+
+- The user verified M00-01 launch and M00-03 local standalone behavior. M00-02 failed because the viewport disappeared during resize and text entry could require Alt+Tab. Title close worked. Escape had no Qt close action. The user reported no architecture or license issues so far. See [manual acceptance](MANUAL_TESTS.md) for the user-reported outcomes.
+- The extended regression initially reproduced the focus failure: a Qt click left the Panda child HWND as the native focus owner. The Qt host now owns Windows message dispatch, the text field explicitly reclaims native focus on click, and both the field and the viewport handle Escape. The existing Panda3D resize path stayed in place and retained a visible teal framebuffer over three scripted sizes in the regression. Live edge-drag on the user's desktop remains to be checked.
+- The `SetForegroundWindow() failed!` warning comes from Panda3D's startup attempt to activate its child window. It also appeared in the automated environment. Track actual input, resize and close behavior during retest. [Panda3D Win32 implementation](https://raw.githubusercontent.com/panda3d/panda3d/v1.10.16/panda/src/windisplay/winGraphicsWindow.cxx)
+- Review: rechecked the Qt-only lifecycle, callback teardown and unchanged standalone checkout path. `.venv\Scripts\python.exe -m pytest -q spikes/stage00` exited 0 on Windows with 12 passed in 10.75 s. Verified native child focus, Qt field focus after one click, keyboard behavior, framebuffer checks after resize, and Escape from each target. Manual M00-02 retest remains open.
+
+## 2026-11-29 — Qt enlargement follow-up
+
+- The user confirmed the focus and Escape changes. Enlarging the window still made the card disappear. The concern is presentation of the Win32 child during interactive resize.
+- Disabled Qt painting in the viewport host and enabled Win32 child clipping on its HWND so the parent paint region excludes Panda's child. This targets a possible paint overlap. The root cause on the user's desktop remains unconfirmed.
+- Review: `.venv\Scripts\python.exe -m pytest -q spikes/stage00` exited 0 on Windows with 12 passed in 9.97 s. Verified child clipping, HWND visibility, framebuffer content at three scripted sizes, and the input regressions. An exploratory desktop capture did not recover the teal pixel reliably in the automation session, so there is no automated evidence of composed desktop presentation. Live enlargement remains the manual acceptance criterion. `git diff --check` exited 0 with line-ending warnings.
+
+## 2026-11-29 — Offscreen viewport alternative
+
+- The user screenshot shows black stripes and repeated field fragments on native child enlargement after the clipping workaround. M00-02 remains failed. Qt now paints the actual Panda3D offscreen frame at a preserved aspect ratio. It scales that frame during resize and reads back new pixels only at startup and on rotation. Qt manages focus and Escape for both controls.
+- Rebuilt from `spikes/stage00` with `..\..\.venv\Scripts\python.exe setup.py build_apps`, `PIP_NO_INDEX=1` and `PIP_FIND_LINKS` pointing to the cached wheel directory. Exit 0 with the previously recorded freezer warnings.
+- Review: `.venv\Scripts\python.exe -m pytest -q spikes/stage00` exited 0 on Windows with 12 passed in 10.45 s. Tests grabbed the Qt-painted viewport after four scripted sizes, including 1240 × 825, verified the teal frame and layout, verified actual frame changes on Space, and checked typing, both Escape paths and rebuilt standalone launch. `git diff --check` exited 0 with line-ending warnings. Live drag on the user's desktop and production viewport performance remain unverified.

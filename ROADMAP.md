@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Stage 00: Architecture and feasibility — see docs/stages/00.md
+- [x] Stage 00: Architecture and feasibility — see docs/stages/00.md
 - [ ] Stage 01: Core runtime — see docs/stages/01.md
 - [ ] Stage 02: Visual editor — see docs/stages/02.md
 - [ ] Stage 03: Assets and projects — see docs/stages/03.md
