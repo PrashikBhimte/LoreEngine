@@ -89,6 +89,10 @@ class Scene:
     def components(self, entity_id: UUID) -> tuple[object, ...]:
         return tuple(self._records[entity_id].components.values())
 
+    def set_component(self, entity_id: UUID, component: object) -> None:
+        """Insert or replace one component of its exact type."""
+        self._records[entity_id].components[type(component)] = component
+
     def set_transform(self, entity_id: UUID, transform: Transform) -> None:
         if not isinstance(transform, Transform):
             raise TypeError("transform must be a Transform")

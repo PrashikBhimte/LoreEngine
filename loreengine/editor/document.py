@@ -6,8 +6,10 @@ from weakref import proxy
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
+from loreengine.assets.codec import decode_scene
+from loreengine.assets.project import Provenance, read_json
 from loreengine.runtime.scene import Scene, Transform
-from loreengine.runtime.components import BoxBody, BoxMesh
+from loreengine.runtime.components import BoxBody, BoxMesh, MaterialOverride, ModelAsset
 
 
 def _copy_entity(source, target, entity, *, entity_id, parent, name):
@@ -73,6 +75,7 @@ class EditorDocument(QObject):
     def __init__(self, scene: Scene):
         super().__init__()
         self.scene = scene
+        self.project = None
         self.history = QUndoStack(self)
         self._selection: UUID | None = None
 
@@ -103,6 +106,63 @@ class EditorDocument(QObject):
         self._selection = selection
         self.structure_changed.emit()
         self.selection_changed.emit(selection)
+
+    def open_project(self, project):
+        self.project = project
+        self.history.clear()
+        self._apply_scene(project.scene, None)
+
+    def edit_material(self, entity_id, material):
+        after = copy_scene(self.scene)
+        if material not in after.components(entity_id):
+            after.set_component(entity_id, material)
+            self.history.push(_SceneCommand(self, "Edit material", after, entity_id))
+
+    def place_asset(self, asset_id, position=None):
+        if self.project is None:
+            raise ValueError("open a project before placing assets")
+        record = self.project.assets.get(asset_id)
+        if record is None or record.kind not in {"model", "prefab"}:
+            raise ValueError("choose a model or prefab to place")
+        path = self.project.path(asset_id, record.kind)
+        after = copy_scene(self.scene)
+        if position is None:
+            count = sum(
+                isinstance(item, ModelAsset)
+                for entity in after.entities() for item in after.components(entity.id)
+            )
+            position = (-2.5 + (count % 3) * 2.5, (count // 3) * 2.5, 0.02)
+        if record.kind == "model":
+            entity_id = after.create(record.name).id
+            after.set_transform(entity_id, Transform(position=position))
+            after.add_component(entity_id, ModelAsset(asset_id))
+        else:
+            _, prefab = decode_scene(read_json(path))
+            roots = [entity for entity in prefab.entities() if entity.parent is None]
+            if len(roots) != 1:
+                raise ValueError("a prefab must have exactly one root")
+            copies = {}
+            for entity in prefab.entities():
+                copies[entity.id] = _copy_entity(
+                    prefab, after, entity, entity_id=None, parent=copies.get(entity.parent), name=entity.name,
+                )
+            entity_id = copies[roots[0].id]
+            pose = after.component(entity_id, Transform)
+            after.set_transform(entity_id, Transform(position, pose.rotation, pose.scale))
+        self.history.push(_SceneCommand(self, f"Place {record.kind}", after, entity_id))
+
+    def save_selection_as_prefab(self):
+        if self.selection is None or self.project is None:
+            raise ValueError("select an entity and open a project first")
+        prefab = Scene()
+        for entity in _subtree(self.scene, self.selection):
+            _copy_entity(self.scene, prefab, entity, entity_id=entity.id,
+                         parent=None if entity.id == self.selection else entity.parent, name=entity.name)
+        name = self.scene.get(self.selection).name
+        return self.project.add_prefab(name, prefab, Provenance(
+            "Project author", "Scene entity and descendants", "Project terms",
+            "Referenced assets retain the rights recorded in the asset browser.",
+        ))
 
     def create_cube(self) -> None:
         after = copy_scene(self.scene)

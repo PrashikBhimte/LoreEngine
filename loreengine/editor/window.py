@@ -14,6 +14,7 @@ from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
 
 from .document import EditorDocument
+from .projects import ProjectControls
 from .viewport import FRAME_INTERVAL_MS, Viewport
 
 
@@ -86,9 +87,9 @@ class Inspector(QWidget):
 
 
 class EditorWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, *, settings=None):
         super().__init__()
-        self.setWindowTitle("LoreEngine | Stage 02 Visual Editor")
+        self.setWindowTitle("LoreEngine | Stage 03 Assets and Projects")
         self.resize(1240, 800)
         self.document = EditorDocument(make_demo_scene())
         self.viewport = Viewport(self.document)
@@ -109,6 +110,7 @@ class EditorWindow(QMainWindow):
         self.timer = QTimer(self, interval=FRAME_INTERVAL_MS)
         self.timer.timeout.connect(self.tick)
         self._build_actions()
+        self.projects = ProjectControls(self, settings)
         self.document.structure_changed.connect(self.structure_changed)
         self.document.selection_changed.connect(self.sync_hierarchy)
         self.hierarchy.currentItemChanged.connect(self.select_tree_item)
@@ -162,6 +164,7 @@ class EditorWindow(QMainWindow):
         self.stop_action = self._action("Stop", self.stop)
         toolbar.addActions([self.play_action, self.pause_action, self.stop_action])
         view = self.menuBar().addMenu("View")
+        self.view_menu = view
         for dock in self.findChildren(QDockWidget):
             view.addAction(dock.toggleViewAction())
         history.canUndoChanged.connect(self.sync_controls)
@@ -212,6 +215,7 @@ class EditorWindow(QMainWindow):
         self.play_action.setEnabled(not active)
         self.pause_action.setEnabled(active)
         self.stop_action.setEnabled(playing)
+        self.projects.sync_controls()
 
     def play(self):
         if self.timer.isActive():
@@ -249,10 +253,15 @@ class EditorWindow(QMainWindow):
             self.sync_controls()
 
     def closeEvent(self, event):
+        if not self._closing and not self.projects.confirm_leave():
+            event.ignore()
+            return
         if not self._closing:
             self._closing = True
             self.document.history.canUndoChanged.disconnect(self.sync_controls)
             self.document.history.canRedoChanged.disconnect(self.sync_controls)
         self.timer.stop()
+        self.projects.autosave_timer.stop()
+        self.projects.stop_audio()
         self.viewport.close_preview()
         super().closeEvent(event)

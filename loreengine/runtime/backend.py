@@ -10,6 +10,7 @@ from panda3d.core import (
     AmbientLight as PandaAmbientLight,
     ClockObject,
     DirectionalLight as PandaDirectionalLight,
+    Filename,
     GraphicsBuffer,
     GraphicsOutput,
     NodePath,
@@ -22,7 +23,9 @@ from panda3d.core import (
     unloadPrcFile,
 )
 
-from .components import AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, PointLight
+from .components import (
+    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+)
 from .geometry import box_geometry
 from .input import InputState
 from .scene import Scene, Transform
@@ -52,7 +55,7 @@ class Runtime:
     """Own native resources for a snapshot of a scene. Use as a context manager."""
 
     def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
-                 offscreen_size: tuple[int, int] | None = None):
+                 offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None):
         self._base = None
         self._readback = None
         self._events = DirectObject()
@@ -61,6 +64,8 @@ class Runtime:
             f"audio-library-name null\nsync-video {'true' if sync_video else 'false'}",
         )
         self._nodes = {}
+        self._project = project
+        self._warn = report_warning or LOG.warning
         self._bodies = []
         self._camera = None
         self._accumulator = 0.0
@@ -134,6 +139,37 @@ class Runtime:
                 light.setColor(component.color)
                 path = node.attachNewNode(light)
                 self._root.setLight(path)
+            elif isinstance(component, ModelAsset):
+                self._load_model(node, entity.name, component)
+        material = next((item for item in components if isinstance(item, MaterialOverride)), None)
+        if material is not None:
+            self._apply_material(node, entity.name, material)
+
+    def _load_model(self, node, name, component):
+        from gltf import load_model
+
+        from loreengine.assets.formats import model_dependencies
+
+        if self._project is None:
+            self._warn(f"{name}: model requires a project")
+            return
+        try:
+            path = self._project.path(component.asset_id, "model")
+            model_dependencies(path)
+            node.attachNewNode(load_model(str(path)))
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError) as exc:
+            self._warn(f"{name}: {exc}")
+
+    def _apply_material(self, node, name, material):
+        if material.tint is not None:
+            node.setColorScale(*material.tint)
+        if material.texture_id is not None and self._project is not None:
+            try:
+                path = self._project.path(material.texture_id, "texture")
+                texture = self._base.loader.loadTexture(Filename.fromOsSpecific(str(path)))
+                node.setTexture(texture, 10)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self._warn(f"{name}: {exc}")
 
     @property
     def window(self):

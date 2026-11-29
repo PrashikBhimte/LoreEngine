@@ -1,14 +1,18 @@
 from time import monotonic
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from loreengine.editor.window import EditorWindow
+from loreengine.editor.projects import LAST_PROJECT_KEY
+from loreengine.assets.project import Project, Provenance
+from loreengine.runtime.components import MaterialOverride, ModelAsset
 from loreengine.runtime.demo import CUBE_ID, GROUND_ID
 from loreengine.runtime.scene import Transform
+from tools.stage03_fixture import generate
 
 
 @pytest.fixture
@@ -172,3 +176,118 @@ def test_isolated_play_pause_resume_stop_and_restart(editor):
     editor.play_action.trigger()
     assert editor.viewport.preview.runtime.position(CUBE_ID)[2] == pytest.approx(6)
     editor.stop_action.trigger()
+
+
+def test_project_asset_browser_drop_material_prefab_reopen_and_missing(editor, tmp_path):
+    controls = editor.projects
+    document = editor.document
+    try:
+        root = tmp_path / "project"
+        controls.set_project(Project.create(root, document.scene))
+        fixtures = tmp_path / "fixtures"
+        generate(fixtures)
+        origin = Provenance("LoreEngine", "tools/stage03_fixture.py", "Fixture license", "Redistribution allowed")
+        model = controls.import_path(fixtures / "pyramid.glb", origin)
+        assert model.provenance.license in controls.details.text()
+        texture = controls.import_path(fixtures / "checker.png", origin)
+        audio = controls.import_path(fixtures / "tone.wav", origin)
+        assert controls.place_button.text() == "Preview WAV"
+        assert controls.project.path(audio.id, "audio").is_file()
+        controls.update_browser(model.id)
+        controls.place_button.click()
+        first_id = document.selection
+        assert document.scene.component(first_id, ModelAsset).asset_id == model.id
+        assert not editor.viewport.preview.runtime.entity_node(first_id).find("**/+GeomNode").isEmpty()
+
+        view = editor.viewport
+        pos = view.image_rect().center().toPoint() + QPoint(60, 45)
+        mime = controls.list.mimeData([controls.list.currentItem()])
+        enter = QDragEnterEvent(pos, Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(view, enter)
+        assert enter.isAccepted()
+        drop = QDropEvent(QPointF(pos), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+                          Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(view, drop)
+        assert drop.isAccepted()
+        second_id = document.selection
+        assert second_id != first_id
+        assert document.scene.component(second_id, ModelAsset).asset_id == model.id
+
+        previous_frame = view.frame
+        material = MaterialOverride((0.25, 0.5, 1, 1), texture.id)
+        document.edit_material(first_id, material)
+        first_node = editor.viewport.preview.runtime.entity_node(first_id)
+        assert first_node.getColorScale().x == pytest.approx(0.25)
+        assert first_node.findTexture("*").getXSize() == 64
+        assert view.frame != previous_frame
+        controls.prefab_button.click()
+        prefab = controls.selected_asset()
+        assert prefab.kind == "prefab"
+        controls.place_button.click()
+        prefab_instance = document.selection
+        assert document.scene.component(prefab_instance, MaterialOverride) == material
+        document.history.undo()
+        with pytest.raises(KeyError):
+            document.scene.get(prefab_instance)
+        controls.autosave()
+        assert controls.project.recovery_available()
+        assert controls.save_current()
+        assert not controls.project.recovery_available()
+
+        controls.set_project(Project.open(root))
+        assert document.scene.component(first_id, MaterialOverride) == material
+        assert document.scene.component(second_id, ModelAsset).asset_id == model.id
+        copied_model = controls.project.path(model.id, "model")
+        copied_model.rename(copied_model.with_suffix(".missing"))
+        controls.set_project(Project.open(root))
+        assert "missing model asset: pyramid" in editor.console.toPlainText()
+        assert document.scene.get(first_id).name == "pyramid"
+    finally:
+        # Failure diagnostics should not be replaced by a modal unsaved prompt
+        # when the shared editor fixture closes.
+        controls.asset_dirty = False
+        document.history.setClean()
+
+
+def test_last_project_reopens_and_moved_path_falls_back(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    preferences = str(tmp_path / "editor.ini")
+
+    def launch():
+        window = EditorWindow(settings=QSettings(preferences, QSettings.Format.IniFormat))
+        window.show()
+        window.projects.reopen_last_project()
+        app.processEvents()
+        return window
+
+    root = tmp_path / "project"
+    window = launch()
+    try:
+        assert window.document.project is None
+        project = Project.create(root, window.document.scene)
+        window.projects.set_project(project)
+        pose = Transform((0, 0, 7))
+        window.document.edit_transform(CUBE_ID, pose)
+        assert window.projects.save_current()
+    finally:
+        window.close()
+
+    window = launch()
+    try:
+        assert window.document.project.root == root
+        assert window.document.scene.component(CUBE_ID, Transform) == pose
+    finally:
+        window.close()
+
+    moved = root.rename(tmp_path / "moved")
+    window = launch()
+    try:
+        assert window.document.project is None
+        assert "Could not reopen last project" in window.console.toPlainText()
+        assert not window.projects.settings.contains(LAST_PROJECT_KEY)
+        window.projects._open_path(moved)
+        assert window.document.scene.component(CUBE_ID, Transform) == pose
+        assert window.projects.settings.value(LAST_PROJECT_KEY) == str(moved)
+    finally:
+        window.close()

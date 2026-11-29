@@ -2,9 +2,10 @@
 
 from dataclasses import replace
 from math import cos, hypot, radians, sin
+from uuid import UUID
 
 from panda3d.core import Point2, Point3, Quat, Vec3
-from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtCore import QPointF, QRectF, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
@@ -15,13 +16,18 @@ from .preview import Preview, VIEWPORT_SIZE
 
 AXES = (("X", QColor("#ff7979")), ("Y", QColor("#83e6a0")), ("Z", QColor("#80baff")))
 FRAME_INTERVAL_MS = 33
+ASSET_MIME = "application/x-loreengine-asset"
 
 
 class Viewport(QWidget):
+    asset_dropped = Signal(object, object)
+    warning = Signal(str)
+
     def __init__(self, document):
         super().__init__()
         self.document = document
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAcceptDrops(True)
         self.setMinimumSize(200, 150)
         self.mode = "Move"
         self.playing = False
@@ -42,7 +48,7 @@ class Viewport(QWidget):
     def reload(self, playing=False):
         self.close_preview()
         self.playing = playing
-        self.preview = Preview(self.document.scene, playing)
+        self.preview = Preview(self.document.scene, playing, self.document.project, self.warning.emit)
         try:
             self.update_camera()
             self.render()
@@ -92,6 +98,40 @@ class Viewport(QWidget):
         scale = min(self.width() / width, self.height() / height)
         return QRectF((self.width() - width * scale) / 2, (self.height() - height * scale) / 2,
                       width * scale, height * scale)
+
+    def _image_point(self, position):
+        rect = self.image_rect()
+        if rect.contains(position):
+            return Point2(2 * (position.x() - rect.left()) / rect.width() - 1,
+                          1 - 2 * (position.y() - rect.top()) / rect.height())
+        return None
+
+    def dragEnterEvent(self, event):
+        if not self.playing and event.mimeData().hasFormat(ASSET_MIME):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        point = self._image_point(event.position())
+        if self.playing or point is None or not event.mimeData().hasFormat(ASSET_MIME):
+            return
+        try:
+            asset_id = UUID(bytes(event.mimeData().data(ASSET_MIME)).decode("ascii"))
+        except ValueError:
+            return
+        near, far = Point3(), Point3()
+        if not self.preview.lens.extrude(point, near, far):
+            return
+        camera = self.preview.runtime.view_camera
+        world = self.preview.camera.getParent()
+        near, far = world.getRelativePoint(camera, near), world.getRelativePoint(camera, far)
+        dz = far.z - near.z
+        if abs(dz) < 1e-6:
+            return
+        distance = (0.02 - near.z) / dz
+        if not 0 <= distance <= 1:
+            return
+        self.asset_dropped.emit(asset_id, tuple(near + (far - near) * distance))
+        event.acceptProposedAction()
 
     def _project(self, node, point):
         camera = self.preview.runtime.view_camera
@@ -160,11 +200,8 @@ class Viewport(QWidget):
         elif event.button() == Qt.MouseButton.LeftButton and not self.playing and self.preview is not None:
             if self._begin_gizmo(point):
                 return
-            rect = self.image_rect()
-            entity = self.preview.pick(
-                2 * (point.x() - rect.left()) / rect.width() - 1,
-                1 - 2 * (point.y() - rect.top()) / rect.height(),
-            ) if rect.contains(point) else None
+            projected = self._image_point(point)
+            entity = self.preview.pick(projected.x, projected.y) if projected is not None else None
             self.document.select(entity)
 
     def _drag_pose(self, point):

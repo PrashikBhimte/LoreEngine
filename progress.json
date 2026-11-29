@@ -1,5 +1,5 @@
 {
-  "current_stage": 2,
+  "current_stage": 3,
   "stages": [
     {
       "id": 0,
@@ -33,6 +33,7 @@
       "id": 2,
       "name": "Visual editor",
       "status": "approved",
+      "checkpoint": "eab39d6",
       "manual_guide": "docs/stages/02-manual.md",
       "automated": "pass",
       "review": "complete",
@@ -45,10 +46,14 @@
     {
       "id": 3,
       "name": "Assets and projects",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "manual_guide": "docs/stages/03-manual.md",
+      "manual": "pass",
+      "manual_date": "2026-11-29",
+      "automated": "pass",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
       "blockers": []
     },
     {

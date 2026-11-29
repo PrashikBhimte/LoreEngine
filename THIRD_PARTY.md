@@ -11,7 +11,9 @@
 | NVIDIA Cg | 3.1.0013, `cg.dll` and `cgGL.dll` in sample payload | Proprietary legacy toolkit. Exact redistribution rights and approval are unresolved. Prefer evaluating a Cg-free, GLSL-only Panda3D build before commercial export. [NVIDIA Cg Toolkit](https://developer.nvidia.com/cg-toolkit/) |
 | OpenSSL | 3.0.18, `libcrypto-3.dll` in sample payload | Apache-2.0. Preserve applicable license and notices and identify the exact binary provenance. [OpenSSL 3.0.18 license](https://github.com/openssl/openssl/blob/openssl-3.0.18/LICENSE.txt) |
 | Microsoft runtime | MSVCP140, VCRUNTIME140 and API-set DLLs in sample payload | Proprietary. Determine exact provenance, redistributable files and conditions before release. |
-| glTF tooling | panda3d-gltf 1.3.0 and simplepbr 0.13.1, development spike | Both declare BSD-3-Clause and include license files. The GLB fixture verified geometry import. The sample excludes the importer. |
+| glTF tooling | panda3d-gltf 1.3.0 and simplepbr 0.13.1, development and editor asset import | Both declare BSD-3-Clause and include license files. The Stage 00 frozen sample excludes the importer. Stage 03 bundled assets record provenance and do not imply approval of commercial export. |
+
+The generated Stage 03 pyramid, checker and tone are original project fixtures. [Fixture license](docs/stages/03-fixture-license.md)
 | Tooling | See pinned development requirements, plus pip 25.2 | pytest and pluggy and iniconfig use MIT. setuptools and colorama use MIT. packaging offers Apache-2.0 or BSD-2-Clause. typing_extensions uses PSF-2.0. pip uses MIT with separate vendored notices. |
 
 The 6.8.3 Qt and Shiboken wheels declare LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only in metadata and install a `LicenseRef-Qt-Commercial.txt` file. That file does not establish LGPL compliance. The LGPL text and module terms must be checked against the exact editor redistribution payload.

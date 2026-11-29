@@ -1,5 +1,13 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 03 project storage
+
+The project owns one versioned `project.json` manifest with a scene UUID, entity UUIDs, typed components and an asset registry. Asset IDs refer to project-relative files under `assets/<id>/`. Imports copy validated local resources into independent bundles. The pinned glTF converter supports direct local BIN buffers and PNG/JPEG images, and the importer rejects external URLs and encoded resource paths. Provenance is recorded as supplied by the author.
+
+The last successfully opened project folder is stored in local editor preferences. Startup opens it through the same project and recovery flow as the Open Project command. A moved or inaccessible folder leaves the default scene available and reports the failed path in Console. The project manifest remains portable.
+
+Save writes and flushes a sibling temporary file before replacing the manifest. Autosave writes a separate recovery manifest every 15 seconds while the project is dirty. Recovery opens only on request and checks the saved scene ID. Prefabs capture an entity subtree and allocate new entity IDs on placement. Per-instance tint and texture are editor commands. WAV playback is a Windows asset-browser preview. Asset decode and scene reload run on the editor thread, and large-file responsiveness remains unmeasured.
+
 ## 2026-11-29 — Stage 02 editor preview and play
 
 Qt owns focus, dock layout and painting. The editor uses an 800 × 600 Panda3D offscreen buffer through the runtime backend. It requests a new readback on edits and camera motion and targets about 30 render updates per second during play. Qt scales the latest frame on resize. Picking uses Panda3D collision bounds, and Qt draws projected axis handles over the rendered view. The readback cost and large-scene editing performance remain unmeasured.

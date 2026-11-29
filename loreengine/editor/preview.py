@@ -8,7 +8,7 @@ from panda3d.core import (
 )
 
 from loreengine.runtime.backend import Runtime
-from loreengine.runtime.components import BoxBody, BoxMesh, Camera
+from loreengine.runtime.components import BoxBody, BoxMesh, Camera, ModelAsset
 from loreengine.runtime.scene import Scene, Transform
 
 
@@ -51,9 +51,10 @@ def preview_scene(source: Scene, playing: bool) -> tuple[Scene, object]:
 
 
 class Preview:
-    def __init__(self, source: Scene, playing: bool):
+    def __init__(self, source: Scene, playing: bool, project=None, report_warning=None):
         scene, camera_id = preview_scene(source, playing)
-        self.runtime = Runtime(scene, window=False, sync_video=False, offscreen_size=VIEWPORT_SIZE)
+        self.runtime = Runtime(scene, window=False, sync_video=False, offscreen_size=VIEWPORT_SIZE,
+                               project=project, report_warning=report_warning)
         try:
             self.camera = self.runtime.entity_node(camera_id)
             self.lens = self.runtime.view_camera.node().getLens()
@@ -69,14 +70,21 @@ class Preview:
                 for entity in source.entities():
                     for component in source.components(entity.id):
                         if isinstance(component, BoxMesh):
-                            self._add_pick_box(entity.id, component.size)
+                            self._add_pick_box(entity.id, Point3(0), [length / 2 for length in component.size])
+                        elif isinstance(component, ModelAsset):
+                            node = self.runtime.entity_node(entity.id)
+                            bounds = node.getTightBounds(node)
+                            if bounds is not None:
+                                low, high = bounds
+                                self._add_pick_box(entity.id, (high + low) / 2,
+                                                   [max(0.02, extent / 2) for extent in high - low])
         except BaseException:
             self.runtime.close()
             raise
 
-    def _add_pick_box(self, entity_id, size):
+    def _add_pick_box(self, entity_id, center, half_size):
         node = CollisionNode("editor pick box")
-        node.addSolid(CollisionBox(Point3(0), *(length / 2 for length in size)))
+        node.addSolid(CollisionBox(center, *half_size))
         node.setFromCollideMask(BitMask32.allOff())
         node.setIntoCollideMask(PICK_MASK)
         path = self.runtime.entity_node(entity_id).attachNewNode(node)

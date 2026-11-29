@@ -1,5 +1,32 @@
 # Codex evidence log
 
+## Stage 03 gate — 2026-11-29
+
+- The user confirmed last-project reopening and stated “stage 3 is approved.” All three manual checks passed. Reviewed the Stage 03 scope, prior review, portability evidence and Git diff.
+- Windows CPython 3.13.7 gate run `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 52 passed and one environment skip in 24.96 s. Reran the skipped junction check with permission using `.venv\Scripts\python.exe -m pytest -q -rs tests/unit/test_asset_paths.py -k directory_link`. Exit 0, one passed in 0.10 s. No open Stage 03 gate blocker remains.
+- The authorized checkpoint is the commit titled “Approve Stage 03 assets and projects.”
+
+## Stage 03 manual results and startup follow-up — 2026-11-29
+
+- Recorded user-confirmed passes for M03-01 through M03-03. The user requested adding last-project reopening before approval if it fits the stage. This is an editor preference and leaves project files portable.
+- Startup reopens the last successfully opened project through the normal recovery flow. A moved or unavailable project logs the failed path and leaves the default scene usable. A successful manual open records the new location.
+- Rechecked the startup change and gate evidence. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 52 passed and one skipped in 35.70 s. The skipped Windows junction case passed separately with permission during the Stage 03 handoff. The new Qt integration test checks first launch, saved project reopening, relocation fallback and remembering the newly opened location. `git diff --check` exited 0 with line-ending warnings.
+- The original manual results are 3/3. Approval of the updated Stage 03, its Git checkpoint and Stage 04 remain pending.
+
+## Stage 03 manual handoff — 2026-11-29
+
+- Implemented create/open/save, versioned project and scene JSON, UUID asset records, provenance, local GLB/glTF and PNG/JPEG/WAV imports, asset browser placement and drag/drop, per-instance materials, prefabs, autosave and recovery.
+- Windows x64, CPython 3.13.7, Panda3D 1.10.16 and PySide6 Essentials 6.8.3. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 51 passed and one junction test skipped in 24.45 s. With permission to create the temporary Windows junction, `.venv\Scripts\python.exe -m pytest -q -rs tests/unit/test_asset_paths.py -k directory_link` exited 0 with one passed in 0.11 s. Project containment was verified.
+- A03-01 covered scene/asset round-trip and invalid versions and IDs. A03-02 covered relocation, missing paths, resource traversal and junction escape. A03-03 used generated GLB/glTF, PNG and PCM WAV files plus Qt drop, native geometry and texture checks, rendered material changes and prefab placement. A03-04 verified recovery and preservation of the last saved manifest on a failed replacement.
+- Ran `.venv\Scripts\python.exe -m tools.stage03_fixture .\build\stage03-fixtures` successfully. Ran `.venv\Scripts\python.exe -m loreengine.editor` from the repository root, found the named Stage 03 window and sent native `WM_CLOSE`. Exit 0 with no traceback. The known offscreen framebuffer warning appeared.
+- Reviewed against [REVIEW.md](REVIEW.md), including path containment, manifest replacement and Stage 00–02 regressions. `git diff --check` exited 0 with line-ending warnings. Large-file responsiveness and audible WAV output were unverified. The [manual guide](docs/stages/03-manual.md) covers the remaining user acceptance.
+
+## Stage 03 kickoff — 2026-11-29
+
+- Verified Stage 02 checkpoint `eab39d6`. Stage 03 is active. Added the [plan](docs/stages/03-plan.md) and linked the [draft manual guide](docs/stages/03-manual.md) from the acceptance record.
+- Implemented project-relative path resolution with forward-slash validation, Windows portability checks and resolved project containment. Missing paths are available to callers for diagnostics.
+- `.venv\Scripts\python.exe -m pytest -q -rs tests/unit/test_asset_paths.py` exited 0 on Windows with 13 passed and 1 skipped in 0.37 s. Covered relocation, missing paths and invalid syntax. The directory-junction escape fixture was skipped because the host denied junction creation. Project persistence, imports, editor integration and manual checks remain pending.
+
 ## Stage 02 gate — 2026-11-29
 
 The user confirmed that sustained rapid middle-drag no longer reproduced the editor exit and stated “stage 2 is also approved from me.” All six manual checks passed. The Windows gate run `.venv\Scripts\python.exe -m pytest -q tests spikes/stage00` exited 0 with 33 passed in 21.41 s. Reviewed the scope, manual evidence, open findings and Git diff. The rapid-pan blocker is closed. The authorized checkpoint is the commit titled “Approve Stage 02 visual editor.”

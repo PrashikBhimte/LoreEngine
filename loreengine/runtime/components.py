@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from uuid import UUID
 
 from .scene import _finite_vector
 
@@ -56,3 +57,21 @@ class DirectionalLight(AmbientLight):
 @dataclass(frozen=True, slots=True)
 class PointLight(AmbientLight):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class ModelAsset:
+    asset_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class MaterialOverride:
+    tint: tuple[float, float, float, float] | None = None
+    texture_id: UUID | None = None
+
+    def __post_init__(self):
+        if self.tint is not None:
+            tint = _finite_vector(self.tint, 4, "material tint")
+            if any(not 0 <= value <= 1 for value in tint):
+                raise ValueError("material tint channels must be between zero and one")
+            object.__setattr__(self, "tint", tint)

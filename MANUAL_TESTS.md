@@ -44,12 +44,15 @@ Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 03 — Assets and projects
-- [ ] M03-01 — Import licensed GLB, place two instances, edit material, save, close, reopen. | Actual: not_run | Evidence: —
-- [ ] M03-02 — move project directory and reopen. | Actual: not_run | Evidence: —
-- [ ] M03-03 — verify missing asset warning. | Actual: not_run | Evidence: —
 
-Approval: pending
-Feedback: —
+See the [Stage 03 manual test guide](docs/stages/03-manual.md).
+
+- [x] M03-01 — Import licensed GLB, place two instances, edit material, save, close, reopen. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M03-02 — move project directory and reopen. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M03-03 — verify missing asset warning. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
+Feedback: User confirmed automatic last-project reopening worked on Windows.
 
 ## Stage 04 — Python SDK
 - [ ] M04-01 — Attach rotation script. | Actual: not_run | Evidence: —
