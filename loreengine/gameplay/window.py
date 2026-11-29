@@ -31,8 +31,8 @@ class GameWindow:
         for key in "wasd":
             self.events.accept(key, self._press, [key])
             self.events.accept(f"{key}-up", self.runtime.input.release, [key])
-        self.events.accept("e", game.interact)
-        self.events.accept("f", game.toggle_flashlight)
+        self.events.accept("e", self._use)
+        self.events.accept("f", self._flash)
         self.events.accept("escape", game.escape)
         self.events.accept("q", self._quit_paused)
         self.events.accept("window-event", self._focus)
@@ -46,8 +46,19 @@ class GameWindow:
         )
 
     def _press(self, key):
-        if self._foreground and not (self.game.paused or self.game.note_open):
+        if self._foreground and not self.blocked():
             self.runtime.input.press(key)
+
+    def blocked(self):
+        return self.game.paused or self.game.note_open
+
+    def _use(self):
+        if not self.blocked():
+            self.game.interact()
+
+    def _flash(self):
+        if not self.blocked():
+            self.game.toggle_flashlight()
 
     def _quit_paused(self):
         if self.game.paused:
@@ -75,7 +86,7 @@ class GameWindow:
 
     def update(self, seconds):
         game = self.game
-        capture = self._foreground and not (game.paused or game.note_open)
+        capture = self._foreground and not self.blocked()
         already_captured = self._captured
         self._capture(capture)
         if capture and already_captured:
@@ -84,7 +95,8 @@ class GameWindow:
             centered = self.window.movePointer(0, x, y)
             if centered and pointer.getInWindow():
                 game.look(game.yaw - (pointer.getX() - x) * 0.15, game.pitch - (pointer.getY() - y) * 0.15)
-        game.update(seconds)
+        if not self.blocked():
+            game.update(seconds)
         self.refresh()
 
     @staticmethod

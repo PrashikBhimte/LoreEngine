@@ -18,7 +18,7 @@ EYE_HEIGHT = 0.63
 
 
 class RoomSession:
-    def __init__(self, runtime, cues=None):
+    def __init__(self, runtime, cues=None, *, scene="room", saved=None):
         self.runtime = runtime
         self.cues = cues or {}
         self.inventory = set()
@@ -33,20 +33,23 @@ class RoomSession:
         self.message_time = 0.0
         self.yaw = 0.0
         self.pitch = 0.0
+        self.scene = scene
         capsule = BulletCapsuleShape(0.32, 1.0, ZUp)
         self.player = BulletCharacterControllerNode(capsule, 0.25, "player")
         self.player.setGravity(9.81)
         self.path = runtime.scene_root.attachNewNode(self.player)
         self.path.setCollideMask(PLAYER_MASK)
-        self.path.setPos(*SPAWN)
+        self.path.setPos(*(saved["position"] if saved else SPAWN if scene == "room" else (0, -2.1, 0.8)))
         runtime.world.attachCharacter(self.player)
 
-        self.exit = BulletGhostNode("exit")
-        self.exit.addShape(BulletBoxShape(Vec3(0.95, 0.75, 1.45)))
-        self.exit_path = runtime.scene_root.attachNewNode(self.exit)
-        self.exit_path.setCollideMask(PLAYER_MASK)
-        self.exit_path.setPos(0, 6.7, 1.45)
-        runtime.world.attachGhost(self.exit)
+        self.exit = None
+        if scene == "room":
+            self.exit = BulletGhostNode("exit")
+            self.exit.addShape(BulletBoxShape(Vec3(0.95, 0.75, 1.45)))
+            self.exit_path = runtime.scene_root.attachNewNode(self.exit)
+            self.exit_path.setCollideMask(PLAYER_MASK)
+            self.exit_path.setPos(0, 6.7, 1.45)
+            runtime.world.attachGhost(self.exit)
         self.camera = runtime.view_camera
         self.aim = self.path.attachNewNode("player aim")
         self.aim.setZ(EYE_HEIGHT)
@@ -70,7 +73,35 @@ class RoomSession:
             runtime.entity_node(DOOR).node(): "door",
             runtime.entity_node(NOTE).node(): "note",
             runtime.entity_node(SWITCH).node(): "switch",
+        } if scene == "room" else {}
+        if saved:
+            self.restore(saved)
+
+    def snapshot(self):
+        return {
+            "scene": self.scene, "position": list(self.path.getPos()), "yaw": self.yaw, "pitch": self.pitch,
+            "key": "brass" in self.inventory, "door": self.door_open, "exit": self.exit_reached,
+            "room_light": self.room_light_on, "flashlight": self.flashlight_on,
         }
+
+    def restore(self, saved):
+        self.look(saved["yaw"], saved["pitch"])
+        if saved["key"]:
+            self.inventory.add("brass")
+            if self.scene == "room":
+                self.runtime.hide_rigid_entity(KEY)
+        self.door_open = saved["door"]
+        if self.door_open and self.scene == "room":
+            self._open_door()
+        self.exit_reached = saved["exit"]
+        self.room_light_on = saved["room_light"]
+        if not self.room_light_on:
+            self.runtime.scene_root.clearLight(self.room_light)
+        if saved["flashlight"]:
+            self.toggle_flashlight()
+
+    def _open_door(self):
+        self.runtime.set_script_transform(DOOR, Transform(position=(2.1, 5, 1.36)))
 
     def look(self, yaw, pitch):
         self.yaw = yaw % 360
@@ -108,7 +139,7 @@ class RoomSession:
             if "brass" not in self.inventory:
                 self.notify("Locked. The door needs the brass key.")
                 return
-            self.runtime.set_script_transform(DOOR, Transform(position=(2.1, 5, 1.36)))
+            self._open_door()
             self.door_open = True
             self.events.append("door_opened")
             self.notify("Door unlocked")
@@ -116,6 +147,7 @@ class RoomSession:
         elif target == "note":
             self.note_open = True
             self._clear_motion()
+            self.events.append("note_read")
         elif target == "switch":
             self.room_light_on = not self.room_light_on
             if self.room_light_on:
@@ -160,7 +192,7 @@ class RoomSession:
         self.player.setLinearMovement(heading.xform(motion) * 3.7, False)
         self.runtime.advance(seconds)
         self.message_time = max(0, self.message_time - min(seconds, 0.1))
-        if not self.exit_reached and self.player in self.exit.getOverlappingNodes():
+        if self.exit is not None and not self.exit_reached and self.player in self.exit.getOverlappingNodes():
             self.exit_reached = True
             self.events.append("exit_entered")
             self.notify("Exit reached")
@@ -170,7 +202,8 @@ class RoomSession:
         if self.camera is not None:
             self.camera.reparentTo(self.runtime.scene_root)
         self.runtime.scene_root.clearLight(self.flashlight)
-        self.runtime.world.removeGhost(self.exit)
+        if self.exit is not None:
+            self.runtime.world.removeGhost(self.exit)
+            self.exit_path.removeNode()
         self.runtime.world.removeCharacter(self.player)
-        self.exit_path.removeNode()
         self.path.removeNode()

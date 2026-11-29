@@ -80,6 +80,7 @@ class Runtime:
         self._bodies = []
         self._camera = None
         self._accumulator = 0.0
+        self.simulation_ticks = 0
         self._frame_driver = None
         self._camera_controls = camera_controls
         self.input = InputState(CAMERA_KEYS)
@@ -364,6 +365,7 @@ class Runtime:
             if self._scripts is not None:
                 self._scripts.step(FIXED_STEP)
             self.world.doPhysics(FIXED_STEP, 0)
+            self.simulation_ticks += 1
             if self._scripts is not None:
                 self._dispatch_contacts()
             self._accumulator -= FIXED_STEP

@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## 2026-11-29 — Stage 06 narrative runtime
+
+The story graph uses versioned declarative JSON and stable IDs. Validation checks references and graph reachability. Choices use an explicit flag condition and stable ID order. The narrative session consumes ordered native gameplay events and advances timed actions using elapsed Bullet ticks.
+
+The room and Dispatch use distinct runtime scenes. Scene transitions recreate native resources and carry the relevant room state forward. Explicit saves and chapter checkpoints are atomic files in one slot, each tied to the graph revision. Saved state contains the active node, from which the chapter and objective are derived, plus flags, completed objectives, remaining timer and player state. The standalone launcher supports the original room and an opt-in story mode.
+
 ## 2026-11-29 — Stage 05 first-person room
 
 The standalone room uses the runtime frame driver, a native Bullet capsule, and the existing fixed-step world. A ray mask excludes the player and exit trigger so the first solid surface governs interaction and occlusion. Door and pickup changes update native colliders. Gameplay events are session-local.

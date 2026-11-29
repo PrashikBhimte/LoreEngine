@@ -85,11 +85,14 @@ Feedback: —
 Close-up visual retest passed on Windows, 2026-11-29. The user could no longer see through the wall and reported that the rest of the demo still worked. Audio was included in the manual procedure, but the user did not separately report whether they heard the cues.
 
 ## Stage 06 — Narrative runtime
-- [ ] M06-01 — Play two branches to distinct endings. | Actual: not_run | Evidence: —
-- [ ] M06-02 — save and resume. | Actual: not_run | Evidence: —
-- [ ] M06-03 — verify objective updates and missing-reference warnings. | Actual: not_run | Evidence: —
 
-Approval: pending
+See the [Stage 06 manual test guide](docs/stages/06-manual.md).
+
+- [x] M06-01 — Play two branches to distinct endings. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M06-02 — save and resume. | Actual: pass | Evidence: User confirmed on Windows, 2026-11-29.
+- [x] M06-03 — verify objective updates and missing-reference warnings. | Actual: pass | Evidence: User confirmed the valid objective sequence and pasted the expected broken-graph diagnostic naming find_key and missing_node on Windows, 2026-11-29.
+
+Approval: approved by the user on 2026-11-29.
 Feedback: —
 
 ## Stage 07 — Local AI agent

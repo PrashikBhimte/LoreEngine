@@ -1,5 +1,26 @@
 # Codex evidence log
 
+## Stage 06 gate — 2026-11-29
+
+- The user confirmed M06-01 through M06-03 and explicitly stated that Stage 06 passed. Reviewed the narrative scope, prior review, manual evidence and Git diff. No open Stage 06 gate blockers remain.
+- The Windows gate run `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 71 passed and one sandbox skip in 35.28 s. The Windows junction check passed separately with permission in 0.18 s.
+- The authorized checkpoint is the commit titled “Approve Stage 06 narrative runtime.”
+
+## Stage 06 manual results — 2026-11-29
+
+The user passed M06-01 and M06-02 on Windows. Their M06-03 terminal output matched the expected broken-fixture diagnostic, naming `find_key` and `missing_node`. Full M06-03 acceptance remains pending.
+
+## Stage 06 manual handoff — 2026-11-29
+
+- Implemented versioned story graphs, chapters and objectives, flag conditions, dialogue and subtitles, choices and endings, simulation-timed actions, native scene transitions, and separate atomic saves and chapter checkpoints.
+- Windows x64, CPython 3.13.7 and Panda3D 1.10.16. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 71 passed and one sandbox junction skip in 33.13 s. The unchanged junction check passed separately at the Stage 05 gate. Native tests exercised both endings, room event delivery, the Dispatch scene and HUD, pause, save and checkpoint restore. Graph tests verified invalid references, structural reachability, conditions, persisted timers and revision rejection.
+- Launched `.venv\Scripts\python.exe -m loreengine.gameplay --story --save-dir <scratch-slot>` on Windows and closed the native window with exit 0. Repeated with `--resume`, a corrupt explicit save and a valid Dispatch checkpoint. The launcher logged checkpoint recovery, started the Dispatch scene and exited 0. Panda3D logged a foreground-window warning in both automation launches. The broken-reference fixture named `find_key` and `missing_node` and exited 2.
+- Reviewed against [REVIEW.md](REVIEW.md), including scene teardown, old launcher behavior, checkpoint validation, dependency changes and prior regressions. `git diff --check` exited 0 with line-ending warnings. No new dependencies. Physical play and save/resume acceptance remain in the [manual guide](docs/stages/06-manual.md).
+
+## Stage 06 plan review — 2026-11-29
+
+Verified Stage 05 checkpoint `b82995b`. Stage 06 is active for planning. Prepared the [narrative runtime plan and acceptance matrix](docs/stages/06-plan.md) and linked the [draft manual guide](docs/stages/06-manual.md). Implementation awaits the user's plan review.
+
 ## Stage 05 gate — 2026-11-29
 
 - The user passed M05-01 through M05-07, confirmed the close-up camera retest, and explicitly stated “i approve the stage 5 now.”

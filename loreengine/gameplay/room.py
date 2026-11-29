@@ -65,6 +65,30 @@ def make_room():
     return scene
 
 
+def make_dispatch():
+    scene = Scene()
+    for name, position, size, color in (
+        ("Floor", (0, 0, -0.15), (8, 8, 0.3), (0.32, 0.33, 0.28)),
+        ("Rear wall", (0, -4, 1.6), (8, 0.2, 3.2), (0.27, 0.36, 0.34)),
+        ("Dispatch wall", (0, 4, 1.6), (8, 0.2, 3.2), (0.27, 0.36, 0.34)),
+        ("West wall", (-4, 0, 1.6), (0.2, 8, 3.2), (0.27, 0.36, 0.34)),
+        ("East wall", (4, 0, 1.6), (0.2, 8, 3.2), (0.27, 0.36, 0.34)),
+        ("Dispatch desk", (0, 2.3, 0.55), (2.8, 0.85, 1.1), (0.45, 0.30, 0.16)),
+    ):
+        entity = scene.create(name)
+        scene.set_transform(entity.id, Transform(position))
+        scene.add_component(entity.id, BoxMesh(size, (*color, 1), 0.36))
+        scene.add_component(entity.id, BoxBody(size))
+    camera = scene.create("Player view")
+    scene.add_component(camera.id, Camera(74))
+    ambient = scene.create("Ambient")
+    scene.add_component(ambient.id, AmbientLight((0.40, 0.42, 0.45, 1)))
+    light = scene.create("Desk light", entity_id=ROOM_LIGHT)
+    scene.set_transform(light.id, Transform(position=(0, 2.2, 2.85)))
+    scene.add_component(light.id, PointLight((0.9, 0.84, 0.69, 1)))
+    return scene
+
+
 def prepare_audio(directory: Path, scene):
     project = Project.create(directory / "project", scene)
     origin = Provenance(

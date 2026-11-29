@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "start": "find_key",
+  "flags": {},
+  "chapters": {"maintenance": {"title": "Maintenance room", "scene": "room"}},
+  "objectives": {"key": "Find the brass key"},
+  "nodes": {
+    "find_key": {"kind": "event", "chapter": "maintenance", "objective": "key", "events": {"key_collected": "missing_node"}}
+  }
+}

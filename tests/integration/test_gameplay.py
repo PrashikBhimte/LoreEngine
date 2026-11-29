@@ -1,13 +1,20 @@
 from math import atan2, degrees, hypot
+from pathlib import Path
+import subprocess
+import sys
 import wave
 
 import pytest
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import PNMImage
 
+from loreengine.assets.project import read_json
 from loreengine.gameplay.room import DOOR, KEY, NOTE, SWITCH, make_room, prepare_audio
 from loreengine.gameplay.session import RoomSession
+from loreengine.gameplay.story_mode import SCENES, StoryWindow, load_slot
 from loreengine.gameplay.window import GameWindow
+from loreengine.narrative.storage import StorySlot
+from loreengine.narrative.story import Graph, Story
 from loreengine.runtime.backend import FIXED_STEP, Runtime
 
 
@@ -226,3 +233,73 @@ def test_first_person_camera_renders_solid_at_contact_distance(surface):
             assert sum(abs(a - b) for a, b in zip(visible_surface, clipped_surface)) > 0.13
         finally:
             game.close()
+
+
+@pytest.mark.parametrize("read_note, ending", [(False, "Quiet Exit"), (True, "Report Filed")])
+def test_story_window_consumes_native_events_and_resumes_in_new_scene(tmp_path, read_note, ending):
+    graph_path = Path(__file__).resolve().parents[2] / "examples/narrative/room_story.json"
+    graph = Graph(read_json(graph_path), SCENES)
+    slot = StorySlot(tmp_path, graph)
+    with Runtime(make_room(), camera_controls=False, sync_video=False) as runtime:
+        room = RoomSession(runtime)
+        hud = StoryWindow(room, Story(graph), slot)
+        try:
+            advance(room, 1)
+            if read_note:
+                walk_to(room, 2.55, -0.9)
+                aim_at(room, NOTE)
+                room.interact()
+                assert room.note_open
+                room.escape()
+            walk_to(room, 0, -2.2)
+            walk_to(room, -2.8, -2.2)
+            aim_at(room, KEY)
+            room.interact()
+            hud.update(FIXED_STEP)
+            assert hud.story.node["objective"] == "door"
+            walk_to(room, 0, -2.2)
+            walk_to(room, 0, 3.9)
+            aim_at(room, DOOR)
+            room.interact()
+            walk_to(room, 0, 6.9)
+            hud.update(FIXED_STEP)
+            story, state, checkpoint = hud.pending
+            assert story.scene == "dispatch" and checkpoint
+        finally:
+            hud.close()
+            room.close()
+
+    with Runtime(SCENES["dispatch"](), camera_controls=False, sync_video=False) as runtime:
+        room = RoomSession(runtime, scene="dispatch", saved=state)
+        hud = StoryWindow(room, story, slot)
+        try:
+            hud.save(checkpoint=True)
+            assert hud.subtitle.getText().startswith("Dispatch:")
+            room.escape()
+            hud.update(0.1)
+            assert story.remaining == 2.5
+            room.escape()
+            for _ in range(27):
+                hud.update(0.1)
+            assert story.node_id == "response"
+            assert ("Report the maintenance note" in hud.modal_text.getText()) == read_note
+            hud.save()
+            restored, room_state = load_slot(slot)
+            assert restored.node_id == "response" and room_state["key"] and room_state["door"]
+            hud.choose(int(read_note))
+            assert hud.modal_title.getText() == ending
+            hud.load(checkpoint=True)
+            assert hud.pending[0].remaining == 2.5
+        finally:
+            hud.close()
+            room.close()
+
+
+def test_broken_story_cli_names_missing_reference():
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [sys.executable, "-m", "loreengine.gameplay", "--story", "examples/narrative/broken_story.json"],
+        cwd=root, capture_output=True, text=True, timeout=15,
+    )
+    assert result.returncode == 2
+    assert "node find_key target: unknown reference 'missing_node'" in result.stderr

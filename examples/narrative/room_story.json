@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "start": "find_key",
+  "flags": {"read_note": false},
+  "event_flags": {"note_read": "read_note"},
+  "chapters": {
+    "maintenance": {"title": "Chapter 1 | Maintenance room", "scene": "room"},
+    "dispatch": {"title": "Chapter 2 | Dispatch", "scene": "dispatch"}
+  },
+  "objectives": {
+    "key": "Find the brass key",
+    "door": "Unlock the exit",
+    "crossing": "Walk through the exit",
+    "decision": "Decide what to tell dispatch",
+    "finished": "Story complete"
+  },
+  "nodes": {
+    "find_key": {"kind": "event", "chapter": "maintenance", "objective": "key", "events": {"key_collected": "unlock"}},
+    "unlock": {"kind": "event", "chapter": "maintenance", "objective": "door", "events": {"door_opened": "cross"}},
+    "cross": {"kind": "event", "chapter": "maintenance", "objective": "crossing", "events": {"exit_entered": "arrival"}},
+    "arrival": {
+      "kind": "delay", "chapter": "dispatch", "objective": "decision", "seconds": 2.5,
+      "subtitle": "Dispatch: You made it. Is there anything to report?", "next": "response"
+    },
+    "response": {
+      "kind": "choice", "chapter": "dispatch", "objective": "decision",
+      "subtitle": "Dispatch: How do you want to leave?",
+      "choices": {
+        "leave": {"label": "Leave quietly", "next": "quiet_exit"},
+        "report": {"label": "Report the maintenance note", "requires": "read_note", "next": "filed_report"}
+      }
+    },
+    "quiet_exit": {
+      "kind": "ending", "chapter": "dispatch", "objective": "finished", "title": "Quiet Exit",
+      "subtitle": "You leave the building. Dispatch closes the call."
+    },
+    "filed_report": {
+      "kind": "ending", "chapter": "dispatch", "objective": "finished", "title": "Report Filed",
+      "subtitle": "Dispatch records your evidence and sends someone to investigate."
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "current_stage": 5,
+  "current_stage": 6,
   "stages": [
     {
       "id": 0,
@@ -75,6 +75,7 @@
       "id": 5,
       "name": "First-person gameplay",
       "status": "approved",
+      "checkpoint": "b82995b",
       "manual_guide": "docs/stages/05-manual.md",
       "manual": "pass",
       "manual_date": "2026-11-29",
@@ -88,10 +89,15 @@
     {
       "id": 6,
       "name": "Narrative runtime",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "manual_guide": "docs/stages/06-manual.md",
+      "manual_passed": ["M06-01", "M06-02", "M06-03"],
+      "manual": "pass",
+      "manual_date": "2026-11-29",
+      "automated": "pass",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-29",
       "blockers": []
     },
     {
