@@ -1,0 +1,103 @@
+"""Editor controls for the separate standalone build process."""
+
+import sys
+
+from PySide6.QtCore import QObject, QProcess
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QPushButton, QSpinBox,
+)
+
+from loreengine.gameplay.room import is_room_scene
+
+
+class ExportControls(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        self.process = QProcess(self)
+        self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.process.readyReadStandardOutput.connect(self.read_output)
+        self.process.finished.connect(self.finished)
+        self.process.errorOccurred.connect(self.failed)
+        self.action = window._action("Export Standalone…", self.open_dialog)
+        for action in window.menuBar().actions():
+            if action.text() == "Project":
+                action.menu().addAction(self.action)
+                break
+
+    def active(self):
+        return self.process.state() != QProcess.ProcessState.NotRunning
+
+    def sync(self):
+        self.action.setEnabled(self.window.document.project is not None and
+                               not self.window.viewport.playing and not self.active())
+
+    def open_dialog(self):
+        window = self.window
+        if window.projects.dirty():
+            window.projects.warn("Save Project before exporting.")
+            return
+        project = window.document.project
+        dialog = QDialog(window)
+        dialog.setWindowTitle("Export Standalone")
+        layout = QFormLayout(dialog)
+        startup = QComboBox()
+        startup.addItem("Project scene", "scene")
+        if is_room_scene(window.document.scene):
+            startup.addItem("First-person room", "room")
+            if window.story.graph is not None:
+                startup.addItem("Project story", "story")
+                startup.setCurrentIndex(startup.count() - 1)
+        width = QSpinBox(minimum=320, maximum=3840, value=1024)
+        height = QSpinBox(minimum=240, maximum=2160, value=720)
+        destination = QLineEdit(placeholderText="New output folder")
+        choose = QPushButton("Browse…")
+        choose.clicked.connect(lambda: self.choose_output(dialog, destination))
+        for label, control in (("Startup", startup), ("Width", width), ("Height", height),
+                               ("Output folder", destination), ("", choose)):
+            layout.addRow(label, control)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Build test export")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if not destination.text().strip():
+            window.projects.warn("Choose a new output folder.")
+            return
+        sources = window.scripts.prepare()
+        if sources is None:
+            return
+        self.start(project.root, destination.text().strip(), startup.currentData(),
+                   width.value(), height.value(), sources)
+
+    @staticmethod
+    def choose_output(dialog, destination):
+        path, _ = QFileDialog.getSaveFileName(dialog, "Choose a new build folder", destination.text(),
+                                              options=QFileDialog.Option.DontConfirmOverwrite)
+        if path:
+            destination.setText(path)
+
+    def start(self, root, destination, startup, width, height, sources):
+        args = ["-m", "loreengine.exporter.build", str(root), str(destination),
+                "--startup", startup, "--resolution", str(width), str(height)]
+        for relative, source in sources.items():
+            args.extend(["--approved-source", f"{relative}={source.digest}"])
+        self.window.projects.log(f"Building Windows test export: {destination}")
+        self.process.start(sys.executable, args)
+        self.sync()
+
+    def read_output(self):
+        message = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace").strip()
+        if message:
+            self.window.projects.log(message)
+
+    def finished(self, code, _):
+        self.read_output()
+        self.window.projects.log("Export complete." if code == 0 else f"Export failed ({code}).")
+        self.sync()
+
+    def failed(self, _):
+        self.window.projects.warn(self.process.errorString())
+        self.sync()

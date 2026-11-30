@@ -1,0 +1,2 @@
+# Preserve the bytes of the official Windows embeddable archive notice.
+CPython-3.13.11.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol

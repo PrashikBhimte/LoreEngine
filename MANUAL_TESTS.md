@@ -125,13 +125,18 @@ Approval: approved by user on 2026-11-29
 Feedback: User reported all seven Stage 08 manual tests passed.
 
 ## Stage 09 — Standalone export
-- [ ] M09-01 — Export demo. | Actual: not_run | Evidence: —
-- [ ] M09-02 — close editor and stop LLM. | Actual: not_run | Evidence: —
-- [ ] M09-03 — launch build on clean target machine without Python installed. | Actual: not_run | Evidence: —
-- [ ] M09-04 — play through and verify notices. | Actual: not_run | Evidence: —
 
-Approval: pending
-Feedback: —
+See the [Stage 09 manual test guide](docs/stages/09-manual.md).
+
+- [x] M09-01 — Export demo. | Actual: pass | Evidence: user confirmed export and supplied the build log
+- [x] M09-02 — close editor and stop LLM. | Actual: pass | Evidence: user confirmed standalone launch and audible interaction cues in both the rebuilt `export-audio-retest` and a fresh `export-02`.
+- [x] M09-03 — launch build on clean target machine without Python installed. | Actual: pass | Evidence: user confirmed smooth standalone launch and play on their Windows VM, with audible sound.
+- [x] M09-04 — play through and verify notices. | Actual: pass | Evidence: user explicitly passed the full check and reported playing both endings on the VM.
+
+Approval: user approved Stage 09 testing on 2026-11-30. Prashik separately approved the exact final candidate as publisher and confirmed he has the rights to publish it.
+Feedback: User reported smooth VM gameplay, audible sound and both endings working.
+
+Release candidate VM retest: **pass**. The user confirmed that the `final` system-runtime export worked on their Windows VM after the prerequisite follow-up.
 
 ## Stage 10 — Demo and release
 - [ ] M10-01 — Create scene in editor. | Actual: not_run | Evidence: —

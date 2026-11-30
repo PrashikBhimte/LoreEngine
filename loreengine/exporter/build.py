@@ -1,0 +1,280 @@
+"""Preflight, stage, freeze and inventory a Windows standalone candidate."""
+
+import argparse
+from dataclasses import asdict
+from hashlib import file_digest
+from importlib.metadata import distribution
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from loreengine.assets.formats import model_dependencies
+from loreengine.assets.project import Project, _atomic_json, read_json
+from loreengine.gameplay.__main__ import approved_room_sources
+from loreengine.gameplay.room import is_room_scene, make_room, prepare_audio
+from loreengine.gameplay.story_mode import SCENES
+from loreengine.narrative.story import Graph
+from loreengine.runtime.components import Camera
+
+from .inventory import CG_HASHES, digest, inventory, require_review
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WHEEL_DIR = ROOT / "spikes/stage00/build/__whl_cache__/win_amd64_cp313"
+PANDA_WHEEL = "panda3d-1.10.16-cp313-cp313-win_amd64.whl"
+PANDA_SHA = "0e505261bb58d8402d0099c291f1a3459acfdd38f3e7d666e72aa2e1ea5dc46f"
+SYSTEM_VC_DLLS = {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
+VC_REDIST_URL = "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/"
+SETUP = """from setuptools import setup
+from pathlib import Path
+import json
+setup(name="loreengine-export", version="0.0.0",
+      options={"build_apps": json.loads(Path("freeze.json").read_text(encoding="utf-8"))})
+"""
+ENGINE_PACKAGES = ("assets", "gameplay", "narrative", "runtime", "sdk")
+
+
+def preflight(root, startup, resolution, approvals):
+    if startup not in ("scene", "room", "story"):
+        raise ValueError("startup must be scene, room or story")
+    width, height = resolution
+    if not 320 <= width <= 3840 or not 240 <= height <= 2160:
+        raise ValueError("resolution must fit within 320×240 through 3840×2160")
+    project = Project.open(root)
+    if startup != "scene" and not is_room_scene(project.scene):
+        raise ValueError("room and story startup need the first-person room project")
+    if sum(isinstance(component, Camera) for entity in project.scene.entities()
+           for component in project.scene.components(entity.id)) != 1:
+        raise ValueError("the startup project needs exactly one camera")
+    messages = project.diagnostics(project.scene)
+    if messages:
+        raise ValueError("\n".join(messages))
+    if startup == "story":
+        Graph(read_json(project.resolve("story.json")), SCENES)
+    return project, approved_room_sources(project, approvals)
+
+
+def stage_project(project, sources, startup, resolution, output):
+    game = output / "game"
+    game.mkdir()
+    staged = Project(game, project.scene_id, project.scene, project.assets.values())
+    staged.save(project.scene)
+    for record in project.assets.values():
+        source = project.path(record.id, record.kind)
+        target = staged.resolve(record.path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        if record.kind == "model":
+            for name, resource in model_dependencies(source):
+                destination = staged.resolve(target.parent.relative_to(game).as_posix() + "/" + name)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(resource, destination)
+    if startup == "story":
+        target = staged.resolve("story.json")
+        shutil.copyfile(project.resolve("story.json"), target)
+        Graph(read_json(target), SCENES)
+    for relative, source in sources.items():
+        target = staged.resolve(relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        raw = source.path.read_bytes()
+        target.write_bytes(raw)
+        if digest(target) != source.digest:
+            raise ValueError(f"approved script changed during export: {relative}")
+    if startup != "scene":
+        audio = output / "audio-work"
+        audio.mkdir()
+        generated, _ = prepare_audio(audio, make_room())
+        generated.root.rename(output / "cues")
+        shutil.rmtree(audio)
+    _atomic_json(output / "game.json", {"id": str(project.scene_id), "startup": startup,
+                 "resolution": list(resolution), "sources": {name: source.digest for name, source in sources.items()}})
+
+
+def freeze(work, wheel, log):
+    package = work / "loreengine"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    for name in ENGINE_PACKAGES:
+        destination = package / name
+        shutil.copytree(ROOT / "loreengine" / name, destination, ignore=shutil.ignore_patterns("__pycache__"))
+        (destination / "__init__.py").touch()
+    shutil.copyfile(Path(__file__).with_name("launch.py"), work / "launch_game.py")
+    (work / "requirements.txt").write_text(wheel.as_uri() + "\n", encoding="utf-8")
+    (work / "setup.py").write_text(SETUP, encoding="utf-8")
+    _atomic_json(work / "freeze.json", {
+        "gui_apps": {"LoreEngineGame": "launch_game.py"}, "platforms": ["win_amd64"],
+        "requirements_path": "requirements.txt", "use_optimized_wheels": False, "plugins": ["pandagl"],
+        "include_modules": {"LoreEngineGame": ["winsound", "gltf"]},
+        "exclude_modules": {"*": ["PySide6", "shiboken6", "loreengine.editor", "loreengine.intelligence",
+                                  "tkinter", "setuptools", "pip", "pytest", "test", "gltf.viewer", "simplepbr",
+                                  "_testcapi", "_testinternalcapi", "_testlimitedcapi"]},
+        "extra_prc_data": "audio-library-name null\n",
+    })
+    env = dict(os.environ, PIP_NO_INDEX="1", PYTHONUTF8="1")
+    env.pop("PYTHONPATH", None)
+    with log.open("w", encoding="utf-8") as stream:
+        result = subprocess.run([sys.executable, "setup.py", "build_apps"], cwd=work, env=env,
+                                stdout=stream, stderr=subprocess.STDOUT, timeout=300)
+    if result.returncode:
+        raise ValueError(f"Panda3D build failed ({result.returncode}). See {log}")
+    return work / "build/win_amd64"
+
+
+def copy_notices(output, wheel, project):
+    folder = output / "licenses"
+    folder.mkdir()
+    with ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            path = Path(name)
+            if ".dist-info/" in name and path.name.lower().startswith(("license", "notice", "copying")):
+                (folder / f"Panda3D-{path.name}").write_bytes(archive.read(name))
+    for package in ("panda3d-gltf", "typing-extensions"):
+        dist = distribution(package)
+        for item in dist.files or ():
+            if ".dist-info/" in item.as_posix() and item.name.lower().startswith(("license", "notice", "copying")):
+                shutil.copyfile(dist.locate_file(item), folder / f"{package}-{item.name}")
+    for name in ("03", "05"):
+        source = ROOT / f"docs/stages/{name}-fixture-license.md"
+        shutil.copyfile(source, folder / source.name)
+    if digest(wheel) == PANDA_SHA:
+        for name in ("Bullet-2.84.txt", "CPython-3.13.11.txt", "OpenSSL-3.0.18.txt"):
+            shutil.copyfile(ROOT / "licenses" / name, folder / name)
+    origin = ROOT / "licenses/NVIDIA-Cg-3.1.0013.pdf"
+    if any(path.name.lower() in CG_HASHES for path in output.glob("*.dll")):
+        if digest(origin) != "5cdad9e8d8da32b9e298355382bd52711860b43db57b1f071d8f8ad6d36e6ff3":
+            raise ValueError("Cg license text digest does not match the verified archive")
+        shutil.copyfile(origin, folder / origin.name)
+    _atomic_json(folder / "asset-credits.json", {item.path: asdict(item.provenance) for item in project.assets.values()})
+
+
+def identify_native(records, wheel):
+    by_hash = {item["sha256"]: item for item in records if "imports" in item}
+    names = {Path(item["path"]).name.lower() for item in by_hash.values()}
+    with ZipFile(wheel) as archive:
+        for member in archive.namelist():
+            path = Path(member)
+            name = path.name.lower()
+            if path.parent.as_posix() == "panda3d" and name.endswith(".pyd") and ".cp313-" in name:
+                name = f"panda3d.{name.split('.', 1)[0]}.pyd"
+            if name not in names:
+                continue
+            with archive.open(member) as stream:
+                key = file_digest(stream, "sha256").hexdigest()
+            if key in by_hash:
+                by_hash[key]["origin"] = f"{wheel.name}!/{member}"
+    for item in by_hash.values():
+        if item["path"] == "LoreEngineGame.exe":
+            item["origin"] = "Generated by Panda3D build_apps from LoreEngine"
+        item.setdefault("origin", "Requires additional provenance review")
+
+
+def use_system_vc_runtime(payload):
+    removed = set()
+    for path in payload.iterdir():
+        name = path.name.lower()
+        if path.is_file() and (name in SYSTEM_VC_DLLS or name.startswith("api-ms-win-crt-")):
+            path.unlink()
+            removed.add(name)
+    (payload / "WINDOWS-PREREQUISITES.txt").write_text(
+        "Requires Windows 10 or 11 x64 and the Microsoft Visual C++ v14 Redistributable x64.\n"
+        f"Obtain and install the x64 prerequisite directly from Microsoft: {VC_REDIST_URL}\n"
+        "The game runs offline once the prerequisite is installed.\n", encoding="utf-8",
+    )
+    return sorted(removed)
+
+
+def build(root, output, *, startup="story", resolution=(1024, 720), approvals=None, wheel=None, cg_free=False,
+          system_vc_runtime=False):
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
+        raise ValueError("building this export requires Windows x64 and CPython 3.13")
+    output = Path(output).resolve()
+    root = Path(root).resolve()
+    if output.exists() or output.is_relative_to(root):
+        raise ValueError("choose a new output folder outside the project")
+    project, sources = preflight(root, startup, resolution, approvals or {})
+    wheel = Path(wheel or WHEEL_DIR / PANDA_WHEEL).resolve()
+    if not wheel.is_file():
+        raise ValueError(f"cached Panda3D wheel is missing: {wheel}")
+    wheel_digest = digest(wheel)
+    if not cg_free and wheel_digest != PANDA_SHA:
+        raise ValueError("stock Panda3D wheel does not match the audited digest")
+    if cg_free and wheel_digest == PANDA_SHA:
+        raise ValueError("the stock Panda3D wheel includes NVIDIA Cg; provide a Cg-free wheel")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="loreexport-", dir=output.parent) as temporary:
+        work = Path(temporary)
+        log = output.with_name(output.name + ".build.log")
+        with log.open("x", encoding="utf-8"):
+            pass
+        payload = freeze(work, wheel, log)
+        stage_project(project, sources, startup, resolution, payload)
+        removed = use_system_vc_runtime(payload) if system_vc_runtime else []
+        copy_notices(payload, wheel, project)
+        records = inventory(payload)
+        if cg_free and any(Path(record["path"]).name.lower() in CG_HASHES
+                           or CG_HASHES.keys() & set(record.get("imports", ())) for record in records):
+            raise ValueError("the selected Panda3D wheel still includes or imports NVIDIA Cg")
+        unresolved = external_imports(records, prerequisite=SYSTEM_VC_DLLS if system_vc_runtime else ())
+        if unresolved:
+            raise ValueError("unresolved native dependencies: " + ", ".join(unresolved))
+        identify_native(records, wheel)
+        sbom = {"format": "LoreEngine payload inventory", "version": 1, "target": "win_amd64",
+                "wheel_sha256": wheel_digest, "files": records, "release_status": "test-candidate; commercial clearance pending"}
+        if system_vc_runtime:
+            sbom["external_runtime"] = {"name": "Microsoft Visual C++ v14 Redistributable x64",
+                                        "source": VC_REDIST_URL, "omitted_files": removed}
+        _atomic_json(payload / "sbom.json", sbom)
+        payload.rename(output)
+    return output
+
+
+def review_payload(output, review):
+    output = Path(output).resolve()
+    recorded = read_json(output / "sbom.json")
+    records = inventory(output)
+    files = [entry for entry in records if entry["path"] != "sbom.json"]
+    if files != [{key: value for key, value in item.items() if key != "origin"} for item in recorded["files"]]:
+        raise ValueError("export payload changed after inventory")
+    return require_review(records, read_json(Path(review)))
+
+
+def external_imports(records, *, prerequisite=()):
+    bundled = {Path(entry["path"]).name.lower() for entry in records if "imports" in entry}
+    system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    names = {name for entry in records for name in entry.get("imports", ())}
+    return sorted(name for name in names - bundled - set(prerequisite)
+                  if not name.startswith(("api-ms-win-", "ext-ms-win-")) and not (system / name).is_file())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--startup", choices=("scene", "room", "story"), default="story")
+    parser.add_argument("--resolution", type=int, nargs=2, default=(1024, 720))
+    parser.add_argument("--approved-source", action="append", default=[])
+    parser.add_argument("--wheel", type=Path)
+    parser.add_argument("--cg-free", action="store_true")
+    parser.add_argument("--system-vc-runtime", action="store_true")
+    parser.add_argument("--verify-review", type=Path, metavar="CLEARANCE_JSON")
+    args = parser.parse_args()
+    try:
+        if args.verify_review is not None:
+            review_payload(args.project, args.verify_review)
+            print("The review evidence matches the exact candidate.")
+            return
+        if args.output is None:
+            parser.error("provide an output folder")
+        print(build(args.project, args.output, startup=args.startup, resolution=args.resolution,
+                    approvals=dict(value.rsplit("=", 1) for value in args.approved_source), wheel=args.wheel,
+                    cg_free=args.cg_free, system_vc_runtime=args.system_vc_runtime))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        parser.exit(1, f"Export failed. {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

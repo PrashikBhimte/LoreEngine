@@ -18,6 +18,7 @@ from loreengine.runtime.scene import Transform
 
 from .assistant import Assistant
 from .document import EditorDocument
+from .export_panel import ExportControls
 from .projects import ProjectControls
 from .script_panel import ScriptControls
 from .scene_tools import SceneTools
@@ -131,6 +132,7 @@ class EditorWindow(QMainWindow):
         play_menu.addActions([self.room_action, self.story_action])
         self.story = StoryTools(self)
         self.scene_tools = SceneTools(self)
+        self.exporter = ExportControls(self)
         self.story_output = b""
         for name, widget in (("Story Tools", self.story), ("Scene Tools", self.scene_tools)):
             dock = self._dock(name, widget, Qt.DockWidgetArea.BottomDockWidgetArea)
@@ -254,6 +256,7 @@ class EditorWindow(QMainWindow):
         for index in (0, 1, 2, 5):
             self.story.setTabEnabled(index, not playing and not room_running)
         self.scene_tools.setEnabled(not playing)
+        self.exporter.sync()
 
     def _room_output(self):
         text = bytes(self.room_process.readAllStandardError()).decode("utf-8", errors="replace").strip()
@@ -340,6 +343,10 @@ class EditorWindow(QMainWindow):
             self.sync_controls()
 
     def closeEvent(self, event):
+        if self.exporter.active():
+            self.statusBar().showMessage("Wait for the standalone build to finish before closing the editor.")
+            event.ignore()
+            return
         if self.room_process.state() != QProcess.ProcessState.NotRunning:
             self.statusBar().showMessage("Close the first-person room before closing the editor.")
             event.ignore()

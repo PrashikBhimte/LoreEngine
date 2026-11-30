@@ -115,4 +115,5 @@ def prepare_audio(directory: Path, scene):
             stream.setparams((1, 2, rate, 0, "NONE", "not compressed"))
             stream.writeframes(struct.pack(f"<{count}h", *samples))
         cues[name] = project.import_asset(path, origin).id
+    project.save(scene)
     return project, cues

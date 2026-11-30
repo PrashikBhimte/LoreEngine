@@ -41,7 +41,8 @@ def add_signs(root):
         sign.setScale(scale)
 
 
-def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=None, sources=None, debug=False):
+def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=None, sources=None,
+             debug=False, window_size=(1024, 720)):
     checkpoint = False
     while True:
         scene_id = story.scene if story is not None else "room"
@@ -53,7 +54,7 @@ def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=N
             if atmosphere is not None:
                 scene.add_component(scene.create("Atmosphere").id, atmosphere)
         scripted_door = any(isinstance(item, ScriptBinding) for item in scene.components(DOOR)) if scene_id == "room" else False
-        with Runtime(scene, project=room_project or project, camera_controls=False) as runtime:
+        with Runtime(scene, project=room_project or project, camera_controls=False, window_size=window_size) as runtime:
             props = WindowProperties()
             props.setTitle(STORY_TITLE if story is not None else TITLE)
             runtime.window.requestProperties(props)

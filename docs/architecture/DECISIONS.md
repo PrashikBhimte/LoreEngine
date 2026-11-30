@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## Stage 09 Windows standalone export
+
+The editor invokes the exporter in a separate Python process. The exporter freezes a runtime entry point into a Windows GUI executable with Panda3D's deploy wheel. It stages a saved project snapshot, its asset sidecars, and the exact source bytes approved in the editor. Room interaction cues are generated at build time. Runtime paths derive from the executable location and player logs and story saves use a project-specific directory under LocalAppData. The builder publishes by renaming a complete candidate into a new output folder.
+
+The stock Panda3D candidate contains both hash-verified NVIDIA Cg files. The exporter inventories PE imports and native hashes, bundles available notices, and labels builds as test candidates. Commercial review is a separate verification of the complete payload against named review evidence. The release review profile takes Microsoft VC runtime DLLs from the host and links to Microsoft's installer. The Cg-free experimental candidate launched, but its render probe produced an OpenGL error. The pinned stock renderer remains the baseline.
+
 ## 2026-11-30 — Stage 07 local model warm-up
 
 Opening Local Assistant asynchronously preloads the configured model with the same context size used for proposals. Proposal controls enable after Ollama acknowledges readiness. The editor renews a two-minute keep-alive approximately every 45 seconds while the dock stays open. Proposal requests also renew it. Closing the dock stops renewal and lets the shared Ollama service manage model eviction. A failed load leaves the controls disabled and offers an explicit retry.

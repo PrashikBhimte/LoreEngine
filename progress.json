@@ -1,5 +1,5 @@
 {
-  "current_stage": 7,
+  "current_stage": 9,
   "stages": [
     {
       "id": 0,
@@ -105,6 +105,7 @@
       "id": 7,
       "name": "Local AI agent",
       "status": "approved",
+      "checkpoint": "4e49d11",
       "sequence_note": "The Stage 08 checkpoint includes the initial Stage 07 implementation. The user approved Stage 07 after retesting with the Ollama warm-up update.",
       "manual_guide": "docs/stages/07-manual.md",
       "automated": "pass",
@@ -138,10 +139,26 @@
     {
       "id": 9,
       "name": "Standalone export",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "plan": "docs/stages/09-plan.md",
+      "manual_guide": "docs/stages/09-manual.md",
+      "manual": "pass",
+      "manual_passed": ["M09-01", "M09-02", "M09-03", "M09-04"],
+      "manual_date": "2026-11-30",
+      "manual_follow_up": "User confirmed audio in both corrected exports and explicitly passed M09-03 and M09-04 on a Windows VM with playable gameplay, audible sound and both endings.",
+      "automated": "pass",
+      "automated_evidence": "88 passed and 3 existing environment-dependent skips. The stock system-runtime candidate launched with Windows System32 VC DLLs. Cg-free preview and native launch completed, and an intermittent OpenGL error was observed on the prerelease renderer.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "release_candidate_vm": "pass",
+      "release_candidate_vm_evidence": "User confirmed the final system-runtime export worked on the Windows VM after the prerequisite follow-up.",
+      "publisher_sign_off": {
+        "publisher": "Prashik",
+        "status": "approved",
+        "scope": "Exact Stage 09 final system-runtime candidate",
+        "sbom_sha256": "2598ccf43f1b1aee58f034e7a78d58e8fe273137bed13b822527c97d6ba4b990"
+      },
       "blockers": []
     },
     {

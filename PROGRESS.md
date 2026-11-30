@@ -1,5 +1,59 @@
 # Codex evidence log
 
+## Stage 09 publisher approval and gate closure
+
+- Prashik reviewed the evidence and notices, confirmed he has the rights to publish the Stage 09 game, and approved the exact final candidate as publisher. The recorded SBOM digest matched, and a fresh inventory matched all 48 listed files. Automated checks, manual acceptance and the additional clean-VM retest are complete.
+- Stage 09 is approved. Stage 10 remains pending. See the [release evidence](docs/stages/09-release-evidence.md) for the candidate scope and prerequisite.
+
+## Stage 09 system-runtime VM retest passed
+
+- The user confirmed that the exact `build/stage09-release-evidence/final` candidate worked on their Windows VM. The additional clean-target check is passed. Publisher sign-off for the exact payload remains open.
+
+## Stage 09 VM prerequisite retest
+
+- The user reported that the system-runtime candidate produced a Windows loader error for `VCRUNTIME140.dll` in the VM. The prerequisite profile requires the Microsoft Visual C++ v14 x64 runtime in the guest OS. Its retest remains open. The previous bundled-runtime manual results still apply to that candidate.
+
+## Stage 09 release evidence follow-up — 2026-11-30
+
+- Added the Windows system-runtime export profile and verified real standalone startup and normal shutdown using Microsoft VC DLLs loaded from System32. The candidate omits the app-local copies and documents Microsoft's prerequisite. Confirmed CPython and 14 associated native files match the official Windows embeddable archive and bundled its full notice. Identified embedded Bullet 2.84 and bundled its license.
+- Completed the Cg-free comparison using an official experimental wheel. The Cg-free bundle passed inventory and launched, and four of 76,800 rendered pixels differed. An intermittent OpenGL error on that wheel supports keeping the pinned stock renderer for the candidate.
+- The Windows regression suite `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0, with 88 passed and three existing environment-dependent skips in 105.91 s. Reviewed the changes, prerequisites and payload scope against [REVIEW.md](REVIEW.md). The [release evidence](docs/stages/09-release-evidence.md) identifies the exact candidate and the remaining publisher and VM checks.
+
+## Stage 09 manual approval — 2026-11-30
+
+- The user explicitly passed M09-03 and M09-04 on a Windows VM and approved Stage 09. They reported smooth gameplay, audible audio and successful playthroughs of both endings. All four manual checks are now recorded as passed.
+- The user approval and technical test results are recorded separately from the open commercial payload gate and Cg-free rendering comparison. Stage 10 is pending.
+
+## Stage 09 audio retest passed
+
+- The user confirmed audible interaction cues and normal operation in both the rebuilt `export-audio-retest` and a fresh `export-02`. Recorded the retest as passed. M09-03 and M09-04 remain pending.
+
+## Stage 09 standalone audio follow-up
+
+- The user confirmed M09-01 and M09-02 and reported silent standalone interaction cues. Checked the submitted `export.build.log` and confirmed both stock Cg DLLs in the export and SBOM. Explorer may hide the final `.log` extension.
+- The original export contained three valid WAV files with zero registered cue assets. Saving the generated cue project after import fixes the staged manifest. The standalone launcher now validates the required registrations and files at startup. Rebuilt the user's fixture to `export-audio-retest` alongside the original export and verified all three files resolve from its manifest.
+- Audible key, door and switch cues remain for the user's retest. M09-03 and M09-04 remain pending.
+- `.venv\Scripts\python.exe -m pytest -q -rs tests/unit/test_exporter.py tests/integration/test_export.py tests/integration/test_gameplay.py` exited 0 with 17 passed in 111.93 s. The frozen-build test checked the registered WAV files and launched the rebuilt bundle.
+
+## Stage 09 standalone exporter
+
+- Implemented a Windows x64 test exporter in the editor and command line. The build preflights the saved project, resolution, startup mode, asset references and reviewed script hashes. A separate process freezes the runtime, stages game data and audio, writes notices and an exact file inventory, and publishes to a new folder without replacing earlier builds.
+- Confirmed the stock candidate opens natively from a relocated directory with Python removed from PATH and uses the requested 960 × 640 client size. The automated smoke test includes a staged glTF model, startup logging, normal window close and a negative review-evidence check. Runtime regression tests exercise both story endings.
+- The stock candidate keeps the two verified Cg DLLs and bundles their license. The native inventory records imports and matches files to wheel entries by hash. The Cg-free flag rejects the stock wheel. A Cg-free build and rendering comparison remain pending because the required Windows compiler and SDK were not found on the development host. The Microsoft runtime provenance and publisher conditions still need review. [Panda3D Windows build prerequisites](https://github.com/panda3d/panda3d#building-panda3d)
+- The [manual guide](docs/stages/09-manual.md) documents the test export and the user's clean Windows VM procedure. Manual outcomes and commercial clearance are pending.
+- Windows x64, CPython 3.13.7. `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` exited 0 with 87 passed and three existing environment-dependent skips in 117.89 s. Verified the real frozen build and GLB launch, editor subprocess preflight, malformed and changed input rejection, and package review matching. The separate stock-wheel command with `--cg-free` returned exit 1 and the expected diagnostic. Compile and whitespace checks passed. Reviewed against [REVIEW.md](REVIEW.md) for asset paths, exact-source approval, process lifetime, bundled dependencies, and redistribution evidence.
+
+## Stage 09 Cg provenance follow-up
+
+- Verified both Stage 00 NVIDIA Cg binaries against the signed official Windows installer. Reviewed the installer license and recorded the exact hashes, grant and obligations in the [Cg audit](docs/stages/09-cg-audit.md). The full commercial payload review remains pending.
+
+## Stage 09 kickoff — 2026-11-30
+
+- Created and verified checkpoint `4e49d11` for Stage 07 warm-up and acceptance. All stages through 08 are approved.
+- Drafted the [Stage 09 plan](docs/stages/09-plan.md) and linked the [planned manual procedure](docs/stages/09-manual.md). Export implementation and acceptance testing are pending.
+- Carried forward the commercial redistribution gate for the exact payload. Stage 00 found NVIDIA Cg DLLs in the stock build. Stage 09 will evaluate a Cg-free GLSL candidate, audit recursive dependencies, and require a clean Windows x64 launch.
+- The user will provide and operate the clean Windows VM for M09-03 during manual acceptance.
+
 ## Stage 07 approved — 2026-11-30
 
 - The user confirmed that M07-01 through M07-06 all passed after the Ollama warm-up update and explicitly approved Stage 07. Recorded the results in [MANUAL_TESTS.md](MANUAL_TESTS.md).
