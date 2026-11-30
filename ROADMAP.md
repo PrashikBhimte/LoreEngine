@@ -12,6 +12,8 @@
 - [x] Stage 09: Standalone export — see docs/stages/09.md
 - [x] Stage 10: Demo and release — see docs/stages/10.md
 
-Stages 00–10 are complete and form **LoreEngine Version 1 (1.0.0)**. Version 2 features will be scoped and approved separately in a follow-up chat.
+Stages 00–10 are complete and form **LoreEngine Version 1 (1.0.0)** at `dee5b03` on `main`. Version 2 development is on `codex/v2`. The user supplies each new stage's scope in a new chat after approving the previous gate.
+
+- [x] Stage 11 — Editor appearance and preferences. [Manual guide](docs/stages/11-manual.md)
 
 If deadline is short, defer advanced authoring and optional features; prioritize complete runtime → editor → scripts → AI → standalone demo. Deadline not verified. Early packaging and Qt spikes are mandatory feasibility checks.

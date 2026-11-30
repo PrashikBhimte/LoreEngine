@@ -1,5 +1,23 @@
 # Codex evidence log
 
+## Stage 11 closure — 2026-11-30
+
+- The user accepted the revised dark palette with "With this you can close the stage 11," and explicitly authorized the Stage 11 checkpoint on `codex/v2`. The four original manual checks and the palette follow-up are recorded in [MANUAL_TESTS.md](MANUAL_TESTS.md).
+
+## Stage 11 dark palette revision — 2026-11-30
+
+- The user reported M11-01 through M11-04 passed and requested a black and gray dark theme with less mint. Revised the editor surfaces, controls, viewport surround, and selection colors. Retained mint for the original mark and links.
+- Reviewed the palette change under [REVIEW.md](REVIEW.md). Captured the running editor with the hierarchy selection and an active menu item and verified that both highlights render in gray. The change is limited to editor presentation and has no project-format or dependency changes.
+- On Windows with the existing Python 3.13.7 environment, `.\.venv\Scripts\python.exe -m pytest -q -rs` exited 0 with **91 passed and 3 skipped** in 89.03 seconds. Junction and loopback tests passed on a permitted rerun (exit 0, **2 passed** in 1.23 seconds). The opt-in live Ollama test remains skipped with `LOREENGINE_TEST_OLLAMA` unset.
+- Awaiting the user's visual confirmation of the revised dark palette. [M11-05](docs/stages/11-manual.md#m11-05--revised-dark-palette)
+
+## Stage 11 manual handoff — 2026-11-30
+
+- Created local `codex/v2` from the approved v1 checkpoint `dee5b03`. Local `main` and `origin/main` still point to that checkpoint. The v2 development version is `2.0.0-dev`.
+- Implemented LoreEngine dark and light palettes, symbolic editor toolbar actions, a shared editor and Explorer mark, persistent theme and typography settings, and About and Licenses dialogs. The Explorer launcher is a Windows shortcut for the source checkout. The licensing viewer shows the available repository documents and bundled licenses.
+- On Windows with Python 3.13.7, PySide6 Essentials 6.8.3, and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs` exited 0 with **91 passed and 3 skipped** in 109.60 seconds. A rerun of `tests/unit/test_asset_paths.py::test_directory_link_cannot_escape_project` and `tests/unit/test_assistant.py::test_ollama_protocol_against_simulated_http_server` with junction and loopback access exited 0 with **2 passed**. The opt-in live Ollama test remains skipped with `LOREENGINE_TEST_OLLAMA` unset.
+- Confirmed the generated shortcut points to the editor entry point and matching ICO, launched the shortcut and observed a LoreEngine Editor window, and inspected editor captures in both themes. Reviewed the stage diff under [REVIEW.md](REVIEW.md) for action compatibility, runtime and project boundaries, license scope, and source-launch behavior. Interactive Explorer rendering and PDF hand-off remain in the [manual gate](docs/stages/11-manual.md).
+
 ## LoreEngine Version 1 (1.0.0) — baseline complete
 
 - The user explicitly approved Stage 10 after all six manual tests passed and the automated skips were reviewed. All eleven original stages, 00 through 10, are approved.

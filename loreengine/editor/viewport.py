@@ -180,7 +180,7 @@ class Viewport(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#20242b"))
+        painter.fillRect(self.rect(), QColor("#191919"))
         if not self.frame.isNull():
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(self.image_rect(), self.frame, QRectF(self.frame.rect()))

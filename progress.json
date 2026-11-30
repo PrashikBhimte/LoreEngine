@@ -1,6 +1,6 @@
 {
   "current_stage": null,
-  "engine_version": "1.0.0",
+  "engine_version": "2.0.0-dev",
   "stages": [
     {
       "id": 0,
@@ -178,6 +178,22 @@
       "approval": "approved",
       "approval_date": "2026-11-30",
       "checkpoint_subject": "Complete Stage 10 and mark LoreEngine Version 1 (1.0.0)",
+      "blockers": []
+    },
+    {
+      "id": 11,
+      "name": "Editor appearance and preferences",
+      "status": "approved",
+      "manual_guide": "docs/stages/11-manual.md",
+      "manual": "pass",
+      "manual_passed": ["M11-01", "M11-02", "M11-03", "M11-04", "M11-05"],
+      "manual_follow_up": "The user confirmed all four original checks passed and explicitly accepted the revised dark palette on 2026-11-30.",
+      "automated": "pass",
+      "automated_evidence": "Windows, Python 3.13.7, PySide6 Essentials 6.8.3 and Panda3D 1.10.16. After the dark palette revision, full pytest -q -rs exited 0 with 91 passed and 3 skipped in 89.03 seconds. Junction and loopback cases passed on a permitted rerun. The opt-in live Ollama test remains skipped. The revised dark editor and its gray selection states were visually reviewed.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "checkpoint_subject": "Complete Stage 11 editor appearance and preferences",
       "blockers": []
     }
   ]

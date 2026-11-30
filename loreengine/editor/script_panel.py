@@ -19,15 +19,19 @@ from loreengine.sdk.source import read_source
 class _PythonHighlight(QSyntaxHighlighter):
     tokens = re.compile(r"""#[^\n]*|"[^"\n]*"|'[^'\n]*'|\b[A-Za-z_]\w*\b""")
 
+    def __init__(self, editor):
+        super().__init__(editor.document())
+        self.dark = editor.palette().base().color().lightness() < 128
+
     def highlightBlock(self, text):
         for match in self.tokens.finditer(text):
             token = match.group()
             if token.startswith("#"):
-                color = "#718b63"
+                color = "#a1c793" if self.dark else "#426539"
             elif token.startswith(('"', "'")):
-                color = "#b27037"
+                color = "#f3be88" if self.dark else "#914809"
             elif keyword.iskeyword(token):
-                color = "#9073c1"
+                color = "#c5aaff" if self.dark else "#654299"
             else:
                 continue
             style = QTextCharFormat()
@@ -165,7 +169,7 @@ class ScriptControls(QObject):
         layout = QVBoxLayout(dialog)
         editor = QPlainTextEdit(text)
         editor.setFont(QFont("Consolas", 11))
-        highlighter = _PythonHighlight(editor.document())
+        highlighter = _PythonHighlight(editor)
         layout.addWidget(editor)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept)

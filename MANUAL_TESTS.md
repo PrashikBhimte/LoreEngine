@@ -151,3 +151,16 @@ See the [Stage 10 manual test guide](docs/stages/10-manual.md).
 
 Approval: approved by the user. Stage 10 completes the LoreEngine Version 1 baseline.
 Feedback: User confirmed all six tests passed and explicitly approved Stage 10 after reviewing the skipped-test findings.
+
+## Stage 11 — Editor appearance and preferences
+
+See the [Stage 11 manual test guide](docs/stages/11-manual.md).
+
+- [x] M11-01 — Theme and toolbar. | Actual: pass | Evidence: user confirmed all four checks passed before the dark palette revision
+- [x] M11-02 — Branding. | Actual: pass | Evidence: user confirmed all four checks passed
+- [x] M11-03 — Preferences. | Actual: pass | Evidence: user confirmed all four checks passed
+- [x] M11-04 — About and licensing. | Actual: pass | Evidence: user confirmed all four checks passed
+- [x] M11-05 — Revised dark palette. | Actual: pass | Evidence: user explicitly accepted the revision and requested Stage 11 closure
+
+Approval (2026-11-30): "With this you can close the stage 11."
+Feedback: The user confirmed all four original checks passed and accepted the charcoal and gray dark theme revision.

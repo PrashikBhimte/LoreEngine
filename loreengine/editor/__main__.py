@@ -10,6 +10,8 @@ from .window import EditorWindow
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationDisplayName("LoreEngine Editor")
+    app.setStyle("Fusion")
     window = EditorWindow(settings=QSettings("LoreEngine", "Editor"))
     window.show()
     QTimer.singleShot(0, window.projects.reopen_last_project)

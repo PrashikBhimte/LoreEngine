@@ -93,3 +93,11 @@ The stock Windows wheel passed the native, Qt and frozen launch checks. Keep it 
 ### Qt viewport presentation follow-up
 
 The native Win32 child passed scripted framebuffer checks but failed live resizing on the user's Windows desktop. The parent clipping workaround produced repeated paint fragments. The revised probe gives Qt sole ownership of widget composition and input. Panda3D renders the same scene in an offscreen buffer and sends a frame to Qt at startup and after rotation. The fixed 640 × 480 buffer scales proportionally on resize. The user confirmed the revised probe passed M00-02 on Windows. A production viewport would need dynamic sizing and measured readback latency or a shared GPU surface before adopting this path for continuous play.
+
+## Stage 11 — Editor presentation
+
+Use Qt Fusion and a LoreEngine palette for portable editor chrome. Qt actions retain their text, shortcuts, and state while the toolbar uses high-DPI pictograms. Appearance preferences live in the editor's existing per-user QSettings store under `appearance/`. Project files and runtime interfaces have no dependency on these preferences.
+
+The dark palette uses near-black and charcoal surfaces with neutral gray selection backgrounds. The mint accent is reserved for branding and links.
+
+The original hexagonal L mark has an SVG source and a multi-resolution ICO used by Qt and the Windows Explorer shortcut. The shortcut launches the source editor through the local virtual environment. A redistributable editor executable would need its own packaging and license review. The Help menu displays the repository's existing third-party notices, licensing policy, and bundled license files. The repository currently contains no top-level LoreEngine license grant.

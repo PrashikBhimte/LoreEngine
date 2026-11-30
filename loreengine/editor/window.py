@@ -5,10 +5,10 @@ import sys
 from uuid import UUID
 
 from panda3d.core import Quat
-from PySide6.QtCore import QElapsedTimer, QProcess, QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QProcess, QSignalBlocker, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
-    QDockWidget, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QMainWindow,
+    QApplication, QDockWidget, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
@@ -16,9 +16,11 @@ from loreengine.gameplay.room import is_room_scene
 from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
 
+from .appearance import brand_icon, toolbar_icon
 from .assistant import Assistant
 from .document import EditorDocument
 from .export_panel import ExportControls
+from .preferences import Preferences, PreferencesDialog, show_about, show_licenses
 from .projects import ProjectControls
 from .script_panel import ScriptControls
 from .scene_tools import SceneTools
@@ -98,6 +100,12 @@ class EditorWindow(QMainWindow):
     def __init__(self, *, settings=None, assistant_provider=None):
         super().__init__()
         self.setWindowTitle("LoreEngine Editor")
+        self.settings = settings
+        self.preferences = Preferences.load(settings)
+        self.preferences.apply()
+        icon = brand_icon()
+        QApplication.setWindowIcon(icon)
+        self.setWindowIcon(icon)
         self.resize(1240, 800)
         self.document = EditorDocument(make_demo_scene())
         self.viewport = Viewport(self.document)
@@ -129,6 +137,8 @@ class EditorWindow(QMainWindow):
         self.room_action = self._action("Play First-person Room", self.play_room)
         self.story_action = self._action("Play Story", lambda: self.play_room(story=True))
         play_menu = self.menuBar().addMenu("Play")
+        play_menu.addActions([self.play_action, self.pause_action, self.stop_action])
+        play_menu.addSeparator()
         play_menu.addActions([self.room_action, self.story_action])
         self.story = StoryTools(self)
         self.scene_tools = SceneTools(self)
@@ -138,6 +148,9 @@ class EditorWindow(QMainWindow):
             dock = self._dock(name, widget, Qt.DockWidgetArea.BottomDockWidgetArea)
             self.view_menu.addAction(dock.toggleViewAction())
             dock.hide()
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction(self._action("About LoreEngine", lambda: show_about(self)))
+        help_menu.addAction(self._action("Licenses…", lambda: show_licenses(self)))
         self.document.structure_changed.connect(self.structure_changed)
         self.document.selection_changed.connect(self.sync_hierarchy)
         self.hierarchy.currentItemChanged.connect(self.select_tree_item)
@@ -164,6 +177,8 @@ class EditorWindow(QMainWindow):
     def _build_actions(self):
         toolbar = self.addToolBar("Editor tools")
         toolbar.setMovable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        toolbar.setIconSize(QSize(20, 20))
         edit = self.menuBar().addMenu("Edit")
         history = self.document.history
         self.undo = history.createUndoAction(self, "Undo")
@@ -175,7 +190,10 @@ class EditorWindow(QMainWindow):
         self.delete = self._action("Delete", self.document.delete_selection, QKeySequence(Qt.Key.Key_Delete))
         self.edit_actions = [self.create, self.duplicate, self.delete, self.undo, self.redo]
         edit.addActions(self.edit_actions)
+        self.toolbar_glyphs = dict(zip(self.edit_actions, ("Create Cube", "Duplicate", "Delete", "Undo", "Redo")))
         toolbar.addActions(self.edit_actions)
+        edit.addSeparator()
+        edit.addAction(self._action("Preferences…", self.edit_preferences))
         toolbar.addSeparator()
         tools = QActionGroup(self)
         for mode in ("Move", "Rotate", "Scale"):
@@ -184,18 +202,37 @@ class EditorWindow(QMainWindow):
             action.setChecked(mode == self.viewport.mode)
             tools.addAction(action)
             toolbar.addAction(action)
+            self.toolbar_glyphs[action] = mode
         self.tools = tools
         toolbar.addSeparator()
         self.play_action = self._action("Play", self.play)
         self.pause_action = self._action("Pause", self.pause)
         self.stop_action = self._action("Stop", self.stop)
         toolbar.addActions([self.play_action, self.pause_action, self.stop_action])
+        self.toolbar_glyphs.update({self.play_action: "Play", self.pause_action: "Pause", self.stop_action: "Stop"})
+        for action, glyph in self.toolbar_glyphs.items():
+            toolbar.widgetForAction(action).setAccessibleName(glyph)
+        self.play_button = toolbar.widgetForAction(self.play_action)
+        self.refresh_toolbar_icons()
         view = self.menuBar().addMenu("View")
         self.view_menu = view
         for dock in self.findChildren(QDockWidget):
             view.addAction(dock.toggleViewAction())
         history.canUndoChanged.connect(self.sync_controls)
         history.canRedoChanged.connect(self.sync_controls)
+
+    def refresh_toolbar_icons(self):
+        palette = QApplication.palette()
+        for action, glyph in self.toolbar_glyphs.items():
+            action.setIcon(toolbar_icon(glyph, palette))
+
+    def edit_preferences(self):
+        dialog = PreferencesDialog(self, self.preferences)
+        if dialog.exec():
+            self.preferences = dialog.preferences()
+            self.preferences.apply()
+            self.refresh_toolbar_icons()
+            self.preferences.save(self.settings)
 
     def set_mode(self, mode):
         self.viewport.mode = mode
@@ -240,6 +277,8 @@ class EditorWindow(QMainWindow):
         self.undo.setEnabled(not playing and self.document.history.canUndo())
         self.redo.setEnabled(not playing and self.document.history.canRedo())
         self.play_action.setText("Resume" if playing else "Play")
+        self.play_action.setToolTip("Resume simulation" if playing else "Play simulation")
+        self.play_button.setAccessibleName(self.play_action.text())
         self.play_action.setEnabled(not active)
         self.pause_action.setEnabled(active)
         self.stop_action.setEnabled(playing)
