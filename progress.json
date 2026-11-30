@@ -104,14 +104,19 @@
     {
       "id": 7,
       "name": "Local AI agent",
-      "status": "awaiting_manual",
-      "sequence_note": "Stage 07 implementation is included in the Stage 08 checkpoint. The user reported that Ollama is installed and the model is pulled, and will test Stage 07 before Stage 09.",
+      "status": "approved",
+      "sequence_note": "The Stage 08 checkpoint includes the initial Stage 07 implementation. The user approved Stage 07 after retesting with the Ollama warm-up update.",
       "manual_guide": "docs/stages/07-manual.md",
       "automated": "pass",
       "review": "complete",
-      "real_inference": "not_run",
-      "approval": "pending",
-      "blockers": ["Live inference and manual M07-01 through M07-06 remain unverified."]
+      "real_inference": "pass",
+      "real_inference_evidence": "2026-11-30: local Ollama warm-up and a schema- and AST-validated M07-01 proposal passed in the opt-in assistant test suite.",
+      "manual": "pass",
+      "manual_passed": ["M07-01", "M07-02", "M07-03", "M07-04", "M07-05", "M07-06"],
+      "manual_date": "2026-11-30",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "blockers": []
     },
     {
       "id": 8,

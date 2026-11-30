@@ -99,15 +99,15 @@ Feedback: —
 
 See the [Stage 07 manual test guide](docs/stages/07-manual.md).
 
-- [ ] M07-01 — Select door and request key-dependent behavior. | Actual: not_run | Evidence: —
-- [ ] M07-02 — review diff. | Actual: not_run | Evidence: —
-- [ ] M07-03 — approve. | Actual: not_run | Evidence: —
-- [ ] M07-04 — playtest. | Actual: not_run | Evidence: —
-- [ ] M07-05 — undo. | Actual: not_run | Evidence: —
-- [ ] M07-06 — verify editor remains responsive and game runs with model stopped. | Actual: not_run | Evidence: —
+- [x] M07-01 — Select door and request key-dependent behavior. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M07-02 — review diff. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M07-03 — approve. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M07-04 — playtest. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M07-05 — undo. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M07-06 — verify editor remains responsive and game runs with model stopped. | Actual: pass | Evidence: user confirmed 2026-11-30
 
-Approval: pending
-Feedback: —
+Approval: approved by user on 2026-11-30
+Feedback: User reported all six Stage 07 manual tests passed after the Ollama warm-up update.
 
 ## Stage 08 — Advanced authoring
 

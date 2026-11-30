@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## 2026-11-30 — Stage 07 local model warm-up
+
+Opening Local Assistant asynchronously preloads the configured model with the same context size used for proposals. Proposal controls enable after Ollama acknowledges readiness. The editor renews a two-minute keep-alive approximately every 45 seconds while the dock stays open. Proposal requests also renew it. Closing the dock stops renewal and lets the shared Ollama service manage model eviction. A failed load leaves the controls disabled and offers an explicit retry.
+
 ## 2026-11-29 — Stage 08 authoring
 
 The editor keeps the project story in a version 1 story.json alongside the scene manifest. Story and scene changes share Qt undo history. Explicit Project Save atomically replaces each changed data file. Automatic recovery continues to cover scene data. A syntactically readable story draft can be saved with invalid references so an author can return to it. The existing runtime validator controls Play eligibility.

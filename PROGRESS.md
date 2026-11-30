@@ -1,5 +1,16 @@
 # Codex evidence log
 
+## Stage 07 approved — 2026-11-30
+
+- The user confirmed that M07-01 through M07-06 all passed after the Ollama warm-up update and explicitly approved Stage 07. Recorded the results in [MANUAL_TESTS.md](MANUAL_TESTS.md).
+- Checked the acceptance gate against the prior Windows regression, the opt-in live Ollama result and the completed review. No Stage 07 blockers remain. The warm-up update and approval records await authorization for a Git checkpoint. Stage 09 remains pending.
+
+## Stage 07 Ollama timeout follow-up — 2026-11-30
+
+- The user confirmed that Ollama and the model were installed, then reported a proposal timeout in M07-01. The assistant now warms the model on a worker when the dock opens, gates proposal controls until readiness, and offers a retry on error. The dock renews a two-minute keep-alive while open and stops renewing when closed. Warm-up and generation each allow up to five minutes of response wait. See the [Stage 07 retest procedure](docs/stages/07-manual.md).
+- Live runs confirmed warm-up and response delivery. The initial replies exposed double-escaped source and an unsupported import. The proposal path now normalizes a single-line double-escaped script before validation and states the import allowlist in its prompt. AST validation, the reviewed diff, and the source approval gate still apply.
+- On Windows, `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` reported 82 passed and three environment-dependent skips. After tightening the final prompt, the assistant unit suite ran with `LOREENGINE_TEST_OLLAMA=1` and loopback access. All six passed in 50.95 s, including warm-up and validation of a real model proposal for the M07-01 prompt. The test inspected the proposal without executing it. Reviewed worker lifetime, retry, model residency, and source approval. User manual outcomes and Stage 07 approval remain pending.
+
 ## Stage 08 approved and checkpointed — 2026-11-29
 
 - The user reported that all seven Stage 08 manual checks passed and explicitly approved Stage 08. Recorded M08-01 through M08-07 in [MANUAL_TESTS.md](MANUAL_TESTS.md).

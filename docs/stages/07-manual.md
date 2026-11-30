@@ -17,7 +17,7 @@ Run these commands from the repository root. If `ollama list` omits `qwen2.5-cod
 
 | Check | Procedure and expected result |
 | --- | --- |
-| M07-01 | Select **Exit door** in Hierarchy. Enter “Require the brass key before opening the exit door. Show Locked if the key is missing.” Click **Generate proposal**. Expect status and a proposal identifying the door. |
+| M07-01 | Open **Local Assistant**. While the status says **Loading**, the prompt and **Generate proposal** are disabled, and you can still resize the editor or select objects. Wait for **ready**. Select **Exit door** in Hierarchy, enter “Require the brass key before opening the exit door. Show Locked if the key is missing.”, then click **Generate proposal**. Expect a proposal identifying the door. If warm-up fails, check `ollama list` and use **Retry model load**. |
 | M07-02 | Read the attachment ID and full diff. Look for class Script(Behaviour), on_interact, context.has_item("brass"), context.open_door() in the successful branch, and a message in the locked branch. The source path should be within scripts/. |
 | M07-03 | If the diff is suitable, click **Apply reviewed diff**. Expect an applied status and a script path under Inspector → Behaviour for Exit door. Choose **Project → Save Project**. |
 | M07-04 | Choose **Play → Play First-person Room**. Expand **Show Details** in the review dialog and approve the source only after reviewing it. Walk to EXIT and press **E**. Expect it to stay closed and display the script’s locked message. Get the key from the left pedestal, return and press **E**. Expect the door to open and you to be able to cross the exit. Close the room window. |
@@ -25,3 +25,5 @@ Run these commands from the repository root. If `ollama list` omits `qwen2.5-cod
 | M07-06 | With Ollama running, generate another proposal and resize or switch editor panels while it waits. Click **Cancel request** and wait for the result to be discarded. Quit Ollama from the Windows tray. Use **Play → Play First-person Room** and verify the approved key and door script still works. |
 
 Record actual results by ID in [MANUAL_TESTS.md](../../MANUAL_TESTS.md).
+
+For the timeout retest, use `ollama ps` after the dock reports **ready** to check that the model is loaded. Leave the dock open for more than two minutes and check again. After closing the dock, LoreEngine stops renewing the model. The last request leaves up to two minutes of residency, and other Ollama clients can also keep the model loaded. Warm-up and generation each have a five-minute response timeout.

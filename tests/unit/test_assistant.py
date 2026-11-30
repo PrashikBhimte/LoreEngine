@@ -113,6 +113,11 @@ def test_ollama_protocol_against_simulated_http_server(document):
         try:
             provider = Ollama(port=server.server_port, timeout=3)
             try:
+                provider.warm()
+                assert seen["path"] == "/api/generate"
+                assert seen["body"]["keep_alive"] == "2m"
+                assert "prompt" not in seen["body"]
+                context_size = seen["body"]["options"]["num_ctx"]
                 raw = provider.propose(request.messages, request.schema, Event())
             except ValueError as exc:
                 if isinstance(exc.__cause__, PermissionError):
@@ -122,15 +127,24 @@ def test_ollama_protocol_against_simulated_http_server(document):
             assert seen["path"] == "/api/chat"
             assert seen["body"]["model"] == MODEL
             assert seen["body"]["format"] == request.schema
+            assert seen["body"]["keep_alive"] == "2m"
+            assert seen["body"]["options"]["num_ctx"] == context_size
         finally:
             server.shutdown()
             worker.join()
 
 
+def test_recovers_double_escaped_script_before_review(document):
+    request = capture(document, "Require the brass key")
+    assert validate(request, response(request, script=SOURCE.replace("\n", r"\n"))).script == SOURCE
+
+
 def test_real_local_ollama_proposal(document):
     if os.environ.get("LOREENGINE_TEST_OLLAMA") != "1":
         pytest.skip("set LOREENGINE_TEST_OLLAMA=1 to run real local inference")
-    request = capture(document, "Require the brass key before opening the exit door.")
-    proposal = validate(request, Ollama().propose(request.messages, request.schema, Event()))
+    request = capture(document, "Require the brass key before opening the exit door. Show Locked if the key is missing.")
+    provider = Ollama()
+    provider.warm()
+    proposal = validate(request, provider.propose(request.messages, request.schema, Event()))
     assert "on_interact" in proposal.script
     assert "has_item" in proposal.script

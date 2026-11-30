@@ -94,8 +94,11 @@ def capture(document, prompt):
                           if any(name in line for name in ("on_interact", "has_item", "open_door", "exposed(")))
     system = (
         "Propose exactly one Python behavior as JSON. Copy entity_id and path exactly. "
-        "Return complete script text. Import Behaviour from loreengine.sdk and define class Script(Behaviour). "
-        "For a key-dependent door implement on_start(self, context) and on_interact(self, context): "
+        "Return complete multiline Python source in script, without Markdown fences or double-escaped newlines. "
+        "Start with 'from loreengine.sdk import Behaviour', then define class Script(Behaviour). "
+        "The only permitted imported names are Behaviour, Transform, and exposed, from loreengine.sdk. "
+        "Do not import Context or add type annotations to callbacks. "
+        "For a key-dependent door implement on_interact(self, context): "
         "the room calls on_interact only on door interaction; if context.has_item('brass') call "
         "context.open_door(), otherwise call context.notify('Locked. Find the brass key.'). "
         "Use those literal APIs and no file, shell, network, or subprocess calls. "
@@ -143,7 +146,10 @@ def validate(request, raw):
         raise ValueError("proposal does not match the action schema")
     if value["entity_id"] != str(request.entity_id) or value["path"] != request.path:
         raise ValueError("proposal does not match the approved entity ID or script path")
-    script = value["script"].replace("\r\n", "\n").rstrip() + "\n"
+    script = value["script"].replace("\r\n", "\n").rstrip()
+    if "\n" not in script and r"\n" in script:
+        script = script.replace(r"\r\n", "\n").replace(r"\n", "\n")
+    script = script.rstrip() + "\n"
     if not script.strip() or len(script.encode()) > MAX_SOURCE or len(value["summary"]) > 300:
         raise ValueError("empty or oversized proposal content")
     tree = ast.parse(script, filename=request.path)
