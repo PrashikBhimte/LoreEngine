@@ -218,11 +218,20 @@
     {
       "id": 13,
       "name": "Nested hierarchy and reusable asset packages",
-      "status": "pending",
+      "status": "approved",
       "plan": "docs/stages/13.md",
       "manual_guide": "docs/stages/13-manual.md",
-      "automated": "not_run",
-      "approval": "pending",
+      "manual": "pass",
+      "manual_passed": ["M13-01", "M13-02", "M13-03"],
+      "manual_date": "2026-11-30",
+      "manual_follow_up": "The user confirmed that the unified picker imported the GLB fixture and passed M13-03 on retest.",
+      "automated": "pass",
+      "automated_evidence": "Windows x64, CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16. Full pytest after the unified picker fix exited 0 with 110 passed and 3 skipped in 210.70 seconds. The focused picker and package tests passed. The earlier Stage 13 junction and local loopback rerun passed. Live Ollama remains opt-in.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "approval_text": "stage 13 is also approved",
+      "checkpoint_subject": "Complete Stage 13 nested hierarchy and reusable prefab packages",
       "blockers": []
     },
     {

@@ -1,18 +1,19 @@
 from time import monotonic
 from pathlib import Path
 from shutil import copytree
+from uuid import UUID
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, QSettings, QTimer, Qt
+from PySide6.QtCore import QEventLoop, QMimeData, QPoint, QPointF, QSettings, QThreadPool, QTimer, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit, QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QLineEdit, QMessageBox, QPlainTextEdit
 
 from loreengine.editor.window import EditorWindow
 from loreengine.editor.projects import LAST_PROJECT_KEY
 from loreengine.assets.project import Project, Provenance
 from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
-from loreengine.runtime.demo import CUBE_ID, GROUND_ID
+from loreengine.runtime.demo import CUBE_ID, GROUND_ID, make_demo_scene
 from loreengine.runtime.scene import Transform
 from tools.stage03_fixture import generate
 
@@ -298,6 +299,146 @@ def test_project_catalog_checks_name_and_identity_across_editor_sessions(tmp_pat
     finally:
         second_window.close()
         app.processEvents()
+
+
+def test_hierarchy_drop_preserves_world_pose_and_history(editor, tmp_path):
+    document = editor.document
+    controls = editor.projects
+    controls.set_project(Project.create(tmp_path / "source", document.scene))
+    document.create_group("Building")
+    building = document.selection
+    document.edit_transform(building, Transform(position=(4, 2, 1), rotation=(0, 0, .6, .8)))
+    document.create_group("Room")
+    room = document.selection
+    document.edit_transform(room, Transform(position=(1, 2, 0)))
+    tree = editor.hierarchy
+
+    class TreeDrop(QDropEvent):
+        def source(self):
+            return tree
+
+    def drop(entity_id, parent):
+        mime = QMimeData()
+        mime.setData(tree.mime_type, str(entity_id).encode("ascii"))
+        row = tree.visualItemRect(editor.items[parent]).center()
+        event = TreeDrop(QPointF(row), Qt.DropAction.MoveAction, mime,
+                         Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        tree.dropEvent(event)
+        return event.isAccepted()
+
+    def world(entity_id):
+        return editor.viewport.preview.runtime.position(entity_id)
+
+    try:
+        before = world(CUBE_ID)
+        assert drop(CUBE_ID, room)
+        assert drop(room, building)
+        assert world(CUBE_ID) == pytest.approx(before, abs=1e-5)
+        assert editor.items[CUBE_ID].parent() is editor.items[room]
+        assert editor.items[room].parent() is editor.items[building]
+        assert document.selection == room
+        assert not drop(building, CUBE_ID)
+        assert "descendants" in editor.console.toPlainText()
+        document.history.undo()
+        assert document.scene.get(room).parent is None
+        document.history.redo()
+        assert document.scene.get(room).parent == building
+        editor.play()
+        assert editor.viewport.playing
+        assert world(CUBE_ID) == pytest.approx(before, abs=1e-5)
+        editor.stop()
+        assert controls.save_current()
+        controls.set_project(Project.open(controls.project.root))
+        assert editor.items[room].parent() is editor.items[building]
+    finally:
+        if editor.viewport.playing:
+            editor.stop()
+        controls.asset_dirty = False
+        document.history.setClean()
+
+
+def test_asset_picker_imports_glb_and_prefab_package(editor, tmp_path, monkeypatch):
+    document = editor.document
+    controls = editor.projects
+    controls.set_project(Project.create(tmp_path / "source", document.scene))
+    fixtures = tmp_path / "fixtures"
+    package = tmp_path / "package"
+    selections = iter((fixtures / "pyramid.glb", package / "prefab-package.json"))
+    filters = []
+
+    def select_file(_parent, _title, _folder, file_filter):
+        filters.append(file_filter)
+        return str(next(selections)), file_filter
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", select_file)
+
+    def enter_provenance():
+        dialog = QApplication.activeModalWidget()
+        if dialog is None:
+            return
+        fields = dialog.findChildren(QLineEdit)
+        for field, text in zip(fields, ("LoreEngine", "Stage 03 fixtures", "Fixture license", "Reuse allowed")):
+            field.setText(text)
+        dialog.findChild(QCheckBox).setChecked(True)
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+
+    def wait_for_package():
+        loop = QEventLoop()
+        timeout = QTimer(loop, singleShot=True, interval=60_000)
+        timeout.timeout.connect(loop.quit)
+        controls.package_finished.connect(loop.quit)
+        timeout.start()
+        try:
+            loop.exec()
+        finally:
+            controls.package_finished.disconnect(loop.quit)
+        assert controls.package_operation is None, editor.console.toPlainText()
+
+    try:
+        generate(fixtures)
+        QTimer.singleShot(0, enter_provenance)
+        controls.import_button.click()
+        model = controls.selected_asset()
+        assert (model.name, model.kind, model.provenance.reusable) == ("pyramid", "model", True)
+        origin = Provenance("LoreEngine", "Stage 03 fixtures", "Fixture license", "Reuse allowed", reusable=True)
+        texture = controls.import_path(fixtures / "checker.png", origin)
+        document.create_group("Building")
+        root = document.selection
+        document.create_group("Room", parent=root)
+        room = document.selection
+        document.place_asset(model.id, (1, 2, 0))
+        placed = document.selection
+        document.reparent(placed, room)
+        document.edit_material(placed, MaterialOverride(texture_id=texture.id))
+        document.select(root)
+        controls.save_prefab()
+        prefab_id = controls.selected_asset().id
+        controls.start_package("export", package, prefab_id)
+        assert not controls.open_action.isEnabled()
+        wait_for_package()
+        assert controls.save_current()
+        controls.set_project(Project.create(tmp_path / "target", make_demo_scene()))
+        controls.import_button.click()
+        assert controls.package_operation == "import"
+        assert not controls.import_button.isEnabled()
+        wait_for_package()
+        assert len(filters) == 2 and filters[0] == filters[1]
+        assert "*.glb" in filters[0] and "prefab-package.json" in filters[0]
+        assert controls.selected_asset().kind == "prefab"
+        controls.activate_selected()
+        placed = document.selection
+        assert editor.items[placed].child(0).text(0) == "Room"
+        model_row = editor.items[placed].child(0).child(0)
+        assert model_row.text(0) == "pyramid"
+        model_id = UUID(model_row.data(0, Qt.ItemDataRole.UserRole))
+        assert editor.viewport.preview.runtime.entity_node(model_id).getTexture() is not None
+        assert controls.save_current()
+    finally:
+        if controls.package_operation is not None:
+            QThreadPool.globalInstance().waitForDone(60_000)
+            QApplication.processEvents()
+        controls.asset_dirty = False
+        document.history.setClean()
 
 
 def test_last_project_reopens_and_moved_path_falls_back(tmp_path):

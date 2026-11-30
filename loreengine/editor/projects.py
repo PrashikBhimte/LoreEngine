@@ -1,17 +1,20 @@
 """Project commands and asset browser for the editor."""
 
+from dataclasses import replace
 from pathlib import Path
 import sys
 from uuid import UUID
 
-from PySide6.QtCore import QMimeData, QObject, QTimer, Qt
-from PySide6.QtGui import QColor, QKeySequence
+from PySide6.QtCore import QMimeData, QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from loreengine.assets.project import MANIFEST, Project, Provenance
+from loreengine.assets.codec import decode_scene
+from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, export_prefab, import_prefab, prefab_dependencies
+from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
 from loreengine.runtime.components import BoxMesh, MaterialOverride, ModelAsset
 
 from .project_catalog import ProjectCatalog
@@ -52,6 +55,8 @@ def _dialog(parent, title):
 
 
 class ProjectControls(QObject):
+    package_finished = Signal(object, object)
+
     def __init__(self, window, settings=None):
         super().__init__(window)
         self.window = window
@@ -60,6 +65,8 @@ class ProjectControls(QObject):
         self.catalog = ProjectCatalog(settings)
         self.asset_dirty = False
         self.audio_playing = False
+        self.package_operation = None
+        self.package_finished.connect(self.finish_package)
         self.autosave_timer = QTimer(self, interval=15000)
         self.autosave_timer.timeout.connect(self.autosave)
         self.autosave_timer.start()
@@ -75,6 +82,7 @@ class ProjectControls(QObject):
         layout = QVBoxLayout(panel)
         buttons = QHBoxLayout()
         self.import_button = QPushButton("Import…")
+        self.import_button.setToolTip("Import models, textures, audio, or prefab packages")
         self.import_button.clicked.connect(self.import_dialog)
         self.prefab_button = QPushButton("Save Prefab")
         self.prefab_button.clicked.connect(self.save_prefab)
@@ -83,7 +91,14 @@ class ProjectControls(QObject):
         for button in (self.import_button, self.prefab_button, self.place_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
+        self.package_export = QPushButton("Export Prefab Package…")
+        self.package_export.clicked.connect(self.export_package)
+        layout.addWidget(self.package_export)
         self.list = AssetList()
+        self.edit_origin = QAction("Edit Provenance…", self.list)
+        self.edit_origin.triggered.connect(self.edit_provenance)
+        self.list.addAction(self.edit_origin)
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.list.currentItemChanged.connect(self.asset_selection_changed)
         self.list.itemDoubleClicked.connect(lambda _: self.activate_selected())
         layout.addWidget(self.list)
@@ -304,21 +319,108 @@ class ProjectControls(QObject):
 
     def import_dialog(self):
         filename, _ = QFileDialog.getOpenFileName(
-            self.window, "Import asset", "", "Supported assets (*.glb *.gltf *.png *.jpg *.jpeg *.wav)",
+            self.window, "Import Asset or Prefab Package", "",
+            f"Assets and prefab packages (*.glb *.gltf *.png *.jpg *.jpeg *.wav {PACKAGE_MANIFEST})",
         )
         if not filename:
             return
-        dialog, form, buttons = _dialog(self.window, "Asset provenance")
+        name = Path(filename).name
+        if name == PACKAGE_MANIFEST:
+            self.start_package("import", filename)
+            return
+        provenance = self.provenance_dialog("Asset provenance", name)
+        if provenance is not None:
+            try:
+                self.import_path(filename, provenance)
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError, EOFError) as exc:
+                self.error("Could not import asset", exc)
+
+    def provenance_dialog(self, title, source, current=None):
+        dialog, form, buttons = _dialog(self.window, title)
         fields = [QLineEdit() for _ in range(4)]
         for label, field in zip(("Author", "Source", "License", "Redistribution rights"), fields):
             form.addRow(label, field)
-        fields[1].setText(Path(filename).name)
+        initial = (current.author, current.source, current.license, current.rights) if current else ("", source, "", "")
+        for field, value in zip(fields, initial):
+            field.setText(value)
+        reusable = QCheckBox("License permits redistribution as a reusable asset")
+        reusable.setChecked(current is not None and current.reusable)
+        form.addRow(reusable)
         form.addRow(buttons)
         if dialog.exec():
             try:
-                self.import_path(filename, Provenance(*(field.text() for field in fields)))
-            except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError, EOFError) as exc:
-                self.error("Could not import asset", exc)
+                return Provenance(*(field.text() for field in fields), reusable=reusable.isChecked())
+            except ValueError as exc:
+                self.error(title, exc)
+        return None
+
+    def edit_provenance(self):
+        record = self.selected_asset()
+        if record is None:
+            return
+        origin = self.provenance_dialog("Edit Asset Provenance", record.provenance.source, record.provenance)
+        if origin is not None and origin != record.provenance:
+            self.project.assets[record.id] = replace(record, provenance=origin)
+            self.asset_dirty = True
+            self.asset_selection_changed()
+
+    def export_package(self):
+        record = self.selected_asset()
+        if record is None or record.kind != "prefab":
+            return
+        try:
+            _, scene = decode_scene(read_json(self.project.path(record.id, "prefab")))
+            _, scripts = prefab_dependencies(scene)
+            origin = self.provenance_dialog("Prefab script provenance", ", ".join(scripts)) if scripts else None
+            if scripts and origin is None:
+                return
+            path, _ = QFileDialog.getSaveFileName(self.window, "Choose a new prefab package folder")
+            if path:
+                self.start_package("export", path, record.id, origin)
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError, RecursionError) as exc:
+            self.error("Could not export prefab package", exc)
+
+    def start_package(self, operation, path, prefab_id=None, origin=None):
+        if self.package_operation is not None or self.project is None:
+            return
+        project = self.project
+        snapshot = Project(project.root, project.scene_id, project.scene, project.assets.values(),
+                           name=project.name, project_id=project.project_id)
+        before = set(snapshot.assets)
+
+        def run():
+            try:
+                if operation == "export":
+                    result = export_prefab(snapshot, prefab_id, path, script_provenance=origin)
+                else:
+                    record, scripts = import_prefab(snapshot, path)
+                    additions = {key: item for key, item in snapshot.assets.items() if key not in before}
+                    result = record, scripts, additions
+            except Exception as exc:
+                self.package_finished.emit(None, exc)
+            else:
+                self.package_finished.emit(result, None)
+
+        self.package_operation = operation
+        self.log(f"Starting prefab package {operation}.")
+        self.sync_controls()
+        QThreadPool.globalInstance().start(QRunnable.create(run))
+
+    def finish_package(self, result, error):
+        operation, self.package_operation = self.package_operation, None
+        self.window.sync_controls()
+        if error is not None:
+            self.error(f"Could not {operation} prefab package", error)
+        elif operation == "export":
+            self.log(f"Exported prefab package: {result}")
+        else:
+            record, scripts, additions = result
+            self.project.assets.update(additions)
+            self.asset_dirty = True
+            self.update_browser(record.id)
+            self.log(f"Imported prefab package: {record.name}.")
+            if scripts:
+                self.log("Scripts require review before Play or export: " + ", ".join(scripts))
 
     def import_path(self, filename, provenance):
         record = self.project.import_asset(filename, provenance)
@@ -333,7 +435,7 @@ class ProjectControls(QObject):
             self.asset_dirty = True
             self.update_browser(record.id)
             self.log(f"Saved prefab: {record.name}.")
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, SyntaxError) as exc:
             self.error("Could not save prefab", exc)
 
     def place(self, asset_id, position=None):
@@ -341,7 +443,7 @@ class ProjectControls(QObject):
             return
         try:
             self.document.place_asset(asset_id, position)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             self.error("Could not place asset", exc)
 
     def activate_selected(self):
@@ -424,7 +526,8 @@ class ProjectControls(QObject):
         asset = self.selected_asset()
         if asset:
             origin = asset.provenance
-            self.details.setText(f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}")
+            reusable = "\nReusable redistribution allowed" if origin.reusable else ""
+            self.details.setText(f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}{reusable}")
         else:
             self.details.setText("Open or create a project to import assets." if self.project is None else "")
         self.sync_controls()
@@ -433,14 +536,20 @@ class ProjectControls(QObject):
         enabled = not self.window.viewport.playing
         for action in (self.new_action, self.open_action, self.save_action):
             action.setEnabled(enabled)
+        if self.package_operation is not None:
+            self.new_action.setEnabled(False)
+            self.open_action.setEnabled(False)
         self.rename_action.setEnabled(enabled and self.project is not None)
-        self.import_button.setEnabled(enabled and self.project is not None)
+        self.import_button.setEnabled(enabled and self.project is not None and self.package_operation is None)
         selected = self.document.selection
         self.prefab_button.setEnabled(enabled and self.project is not None and selected is not None)
         self.material_button.setEnabled(enabled and selected is not None and any(
             isinstance(component, (BoxMesh, ModelAsset)) for component in self.document.scene.components(selected)
         ))
         asset = self.selected_asset()
+        self.edit_origin.setEnabled(enabled and asset is not None)
+        package_enabled = enabled and self.package_operation is None
+        self.package_export.setEnabled(package_enabled and asset is not None and asset.kind == "prefab")
         self.place_button.setText("Preview WAV" if asset is not None and asset.kind == "audio" else "Place")
         self.place_button.setEnabled(enabled and asset is not None and asset.kind in {"model", "prefab", "audio"})
 

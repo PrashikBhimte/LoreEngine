@@ -135,8 +135,13 @@ class Runtime:
         if body is None:
             node = parent.attachNewNode(entity.name)
         else:
-            if entity.parent is not None or transform.scale != (1, 1, 1):
-                raise ValueError("box bodies require root entities with unit scale")
+            ancestor = entity.parent
+            while ancestor is not None:
+                if any(isinstance(component, BoxBody) for component in scene.components(ancestor)):
+                    raise ValueError("box bodies require root entities or non-physics ancestors")
+                ancestor = scene.get(ancestor).parent
+            if transform.scale != (1, 1, 1):
+                raise ValueError("box bodies require unit local scale")
             rigid = BulletRigidBodyNode(entity.name)
             rigid.addShape(BulletBoxShape(Vec3(*body.size) * 0.5))
             rigid.setMass(body.mass)
@@ -200,7 +205,13 @@ class Runtime:
         if material.texture_id is not None and self._project is not None:
             try:
                 path = self._project.path(material.texture_id, "texture")
-                texture = self._base.loader.loadTexture(Filename.fromOsSpecific(str(path)))
+                if sys.platform == "win32" and len(str(path)) >= 248:
+                    from loreengine.assets.formats import read_texture_image
+
+                    texture = Texture(path.name)
+                    texture.load(read_texture_image(path))
+                else:
+                    texture = self._base.loader.loadTexture(Filename.fromOsSpecific(str(path)))
                 node.setTexture(texture, 10)
             except (OSError, RuntimeError, ValueError) as exc:
                 self._warn(f"{name}: {exc}")

@@ -5,11 +5,20 @@ from pathlib import Path
 import struct
 from urllib.parse import unquote
 
+from panda3d.core import PNMImage, StringStream
+
 from .paths import resolve_asset_path
 
 
 KINDS = {".glb": "model", ".gltf": "model", ".png": "texture", ".jpg": "texture",
          ".jpeg": "texture", ".wav": "audio", ".prefab": "prefab"}
+
+
+def read_texture_image(path):
+    image = PNMImage()
+    if not image.read(StringStream(path.read_bytes()), path.name):
+        raise ValueError(f"could not decode texture: {path.name}")
+    return image
 
 
 def model_dependencies(path: Path) -> tuple[tuple[str, Path], ...]:

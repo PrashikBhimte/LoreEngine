@@ -1,5 +1,23 @@
 # Codex evidence log
 
+## Stage 13 approval — 2026-11-30
+
+- The user confirmed that the unified picker imported the GLB fixture, passed M13-03, approved Stage 13 and authorized its Git commit. All three manual checks passed. Review is complete and the final full automated run passed 110 tests with three recorded skips.
+- The authorized checkpoint is titled "Complete Stage 13 nested hierarchy and reusable prefab packages". Stage 14 remains pending at the user's direction.
+
+## Stage 13 import picker retest — 2026-11-30
+
+- The user passed M13-01 and M13-02 and reported that M13-03's package picker hid the loose GLB fixture. The other M13-03 steps worked. The screenshot showed the package-only file filter.
+- Combined the two import entry points into **Assets → Import…**. The default filter includes loose assets and the package manifest. The chosen file is routed to the existing asset or package importer. Updated the [M13-03 guide](docs/stages/13-manual.md#m13-03--transfer-between-projects).
+- Reviewed the UI routing and existing validation under [REVIEW.md](REVIEW.md). The focused run exited 0 with **4 passed**, including a real GLB and prefab package import through the same editor action with test-controlled file selections. The Windows full run `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **110 passed and 3 skipped** in 210.70 seconds. Compilation and `git diff --check` passed. The native picker retest and stage approval remain pending.
+
+## Stage 13 manual handoff — 2026-11-30
+
+- The user authorized Stage 13 after the approved Stage 12 checkpoint `9a46441`. Implemented nested group authoring, drag reparenting with native world-pose preservation and undo/redo, reusable prefab packages, and editor provenance controls. [Stage scope](docs/stages/13.md) · [Architecture decisions](docs/architecture/DECISIONS.md)
+- On Windows x64 with CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **110 passed and 3 skipped** in 257.02 seconds. The suite exercised the editor hierarchy drop handler and isolated Bullet Play, repeated prefab placement, asynchronous package transfer with a rendered model and material, glTF buffers, dependency ID remapping, script source review boundaries, and invalid package rejection. The permitted junction and local loopback rerun exited 0 with **2 passed**. Opt-in live Ollama stayed skipped.
+- An early test exposed a Panda3D filename issue on long Windows texture paths. Texture validation now reads bytes through the native decoder, and runtime material loading uses that path for long Windows filenames. An early regression run timed out waiting for a worker while the test repeatedly called Qt's wait helper. The final test waits on the actual completion signal.
+- Reviewed normal entry points, legacy manifests, checksums and portable paths, partial import cleanup, provenance, and script approval under [REVIEW.md](REVIEW.md). Verified the manual fixture commands, Python compilation and `git diff --check`. No dependencies were added. Physical dragging, Explorer package handling and approval remain at the [Stage 13 manual gate](docs/stages/13-manual.md).
+
 ## Stage 12 approval — 2026-11-30
 
 - The user passed M12-04, approved Stage 12 and authorized the Git commit. All four manual checks passed. The final automated run passed 105 tests with three recorded skips. Review is complete and there are no open stage blockers.

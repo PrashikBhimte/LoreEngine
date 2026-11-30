@@ -5,10 +5,10 @@ import sys
 from uuid import UUID
 
 from panda3d.core import Quat
-from PySide6.QtCore import QElapsedTimer, QProcess, QSignalBlocker, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtCore import QElapsedTimer, QMimeData, QProcess, QSignalBlocker, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QDrag, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QDockWidget, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QMainWindow,
+    QApplication, QDockWidget, QDoubleSpinBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
     QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
@@ -26,6 +26,44 @@ from .script_panel import ScriptControls
 from .scene_tools import SceneTools
 from .story_tools import StoryTools
 from .viewport import FRAME_INTERVAL_MS, Viewport
+
+
+class Hierarchy(QTreeWidget):
+    mime_type = "application/x-loreengine-entity"
+
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+
+    def startDrag(self, _):
+        item = self.currentItem()
+        if item is not None:
+            drag = QDrag(self)
+            mime = QMimeData()
+            mime.setData(self.mime_type, item.data(0, Qt.ItemDataRole.UserRole).encode("ascii"))
+            drag.setMimeData(mime)
+            drag.exec(Qt.DropAction.MoveAction)
+
+    def dragEnterEvent(self, event):
+        if event.source() is self and event.mimeData().hasFormat(self.mime_type):
+            event.acceptProposedAction()
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event):
+        if event.source() is not self or not event.mimeData().hasFormat(self.mime_type):
+            return
+        item = self.itemAt(event.position().toPoint())
+        parent = UUID(item.data(0, Qt.ItemDataRole.UserRole)) if item is not None else None
+        entity = UUID(bytes(event.mimeData().data(self.mime_type)).decode("ascii"))
+        try:
+            self.editor.document.reparent(entity, parent)
+        except (KeyError, ValueError) as exc:
+            self.editor.projects.warn(exc)
+            return
+        event.acceptProposedAction()
 
 
 class Inspector(QWidget):
@@ -110,7 +148,7 @@ class EditorWindow(QMainWindow):
         self.document = EditorDocument(make_demo_scene())
         self.viewport = Viewport(self.document)
         self.setCentralWidget(self.viewport)
-        self.hierarchy = QTreeWidget()
+        self.hierarchy = Hierarchy(self)
         self.hierarchy.setHeaderHidden(True)
         self.items = {}
         self.inspector = Inspector(self.document)
@@ -190,6 +228,9 @@ class EditorWindow(QMainWindow):
         self.delete = self._action("Delete", self.document.delete_selection, QKeySequence(Qt.Key.Key_Delete))
         self.edit_actions = [self.create, self.duplicate, self.delete, self.undo, self.redo]
         edit.addActions(self.edit_actions)
+        self.group_action = self._action("Create Group…", self.create_group)
+        self.unparent_action = self._action("Move Selection to Root", self.move_selection_to_root)
+        edit.addActions([self.group_action, self.unparent_action])
         self.toolbar_glyphs = dict(zip(self.edit_actions, ("Create Cube", "Duplicate", "Delete", "Undo", "Redo")))
         toolbar.addActions(self.edit_actions)
         edit.addSeparator()
@@ -238,8 +279,24 @@ class EditorWindow(QMainWindow):
         self.viewport.mode = mode
         self.viewport.update()
 
+    def create_group(self):
+        name, accepted = QInputDialog.getText(self, "Create Group", "Group name", text="Group")
+        if accepted:
+            try:
+                self.document.create_group(name)
+            except ValueError as exc:
+                self.projects.warn(exc)
+
+    def move_selection_to_root(self):
+        try:
+            self.document.reparent(self.document.selection, None)
+        except (KeyError, ValueError) as exc:
+            self.projects.warn(exc)
+
     def populate_hierarchy(self):
         with QSignalBlocker(self.hierarchy):
+            expanded = {key for key, item in self.items.items() if item.isExpanded()}
+            previous = self.items.keys() - expanded
             self.hierarchy.clear()
             self.items.clear()
             for entity in self.document.scene.entities():
@@ -247,14 +304,18 @@ class EditorWindow(QMainWindow):
                 item = QTreeWidgetItem(parent, [entity.name])
                 item.setData(0, Qt.ItemDataRole.UserRole, str(entity.id))
                 self.items[entity.id] = item
-            self.hierarchy.expandAll()
+                item.setExpanded(entity.id not in previous)
 
     def select_tree_item(self, current, previous):
         self.document.select(UUID(current.data(0, Qt.ItemDataRole.UserRole)) if current else None)
 
     def sync_hierarchy(self, entity_id):
         with QSignalBlocker(self.hierarchy):
-            self.hierarchy.setCurrentItem(self.items.get(entity_id))
+            item = self.items.get(entity_id)
+            self.hierarchy.setCurrentItem(item)
+            while item is not None and item.parent() is not None:
+                item = item.parent()
+                item.setExpanded(True)
         self.sync_controls()
 
     def structure_changed(self):
@@ -272,6 +333,10 @@ class EditorWindow(QMainWindow):
         self.inspector.setEnabled(not playing)
         self.tools.setEnabled(not playing)
         self.create.setEnabled(not playing)
+        self.group_action.setEnabled(not playing)
+        selected = self.document.selection
+        self.unparent_action.setEnabled(not playing and selected is not None
+                                       and self.document.scene.get(selected).parent is not None)
         self.duplicate.setEnabled(not playing and self.document.selection is not None)
         self.delete.setEnabled(self.duplicate.isEnabled())
         self.undo.setEnabled(not playing and self.document.history.canUndo())
@@ -382,6 +447,10 @@ class EditorWindow(QMainWindow):
             self.sync_controls()
 
     def closeEvent(self, event):
+        if self.projects.package_operation is not None:
+            self.statusBar().showMessage("Wait for the prefab package operation to finish before closing the editor.")
+            event.ignore()
+            return
         if self.exporter.active():
             self.statusBar().showMessage("Wait for the standalone build to finish before closing the editor.")
             event.ignore()

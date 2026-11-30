@@ -3,10 +3,12 @@
 from uuid import UUID
 from weakref import proxy
 
+from panda3d.core import Mat4, NodePath, Quat
 from PySide6.QtCore import QObject, QSaveFile, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from loreengine.assets.codec import decode_scene
+from loreengine.assets.prefab_package import check_scripts, prefab_dependencies
 from loreengine.assets.project import Provenance, read_json
 from loreengine.intelligence.proposal import file_bytes
 from loreengine.runtime.scene import Scene, Transform
@@ -200,15 +202,17 @@ class EditorDocument(QObject):
             after.add_component(entity_id, ModelAsset(asset_id))
         else:
             _, prefab = decode_scene(read_json(path))
-            roots = [entity for entity in prefab.entities() if entity.parent is None]
-            if len(roots) != 1:
-                raise ValueError("a prefab must have exactly one root")
+            assets, scripts = prefab_dependencies(prefab)
+            for key, kind in assets.items():
+                self.project.path(key, kind)
+            check_scripts(self.project, scripts)
+            root = next(entity for entity in prefab.entities() if entity.parent is None)
             copies = {}
             for entity in prefab.entities():
                 copies[entity.id] = _copy_entity(
                     prefab, after, entity, entity_id=None, parent=copies.get(entity.parent), name=entity.name,
                 )
-            entity_id = copies[roots[0].id]
+            entity_id = copies[root.id]
             pose = after.component(entity_id, Transform)
             after.set_transform(entity_id, Transform(position, pose.rotation, pose.scale))
         self.history.push(_SceneCommand(self, f"Place {record.kind}", after, entity_id))
@@ -221,6 +225,10 @@ class EditorDocument(QObject):
             _copy_entity(self.scene, prefab, entity, entity_id=entity.id,
                          parent=None if entity.id == self.selection else entity.parent, name=entity.name)
         name = self.scene.get(self.selection).name
+        assets, scripts = prefab_dependencies(prefab)
+        for key, kind in assets.items():
+            self.project.path(key, kind)
+        check_scripts(self.project, scripts)
         return self.project.add_prefab(name, prefab, Provenance(
             "Project author", "Scene entity and descendants", "Project terms",
             "Referenced assets retain the rights recorded in the asset browser.",
@@ -233,6 +241,60 @@ class EditorDocument(QObject):
         after.add_component(entity.id, BoxMesh((1, 1, 1), (0.95, 0.57, 0.24, 1)))
         after.add_component(entity.id, BoxBody((1, 1, 1), mass=1))
         self.history.push(_SceneCommand(self, "Create cube", after, entity.id))
+
+    def create_group(self, name, parent=None):
+        name = name.strip()
+        if not name:
+            raise ValueError("Enter a group name.")
+        after = copy_scene(self.scene)
+        group = after.create(name, parent=parent)
+        self.history.push(_SceneCommand(self, "Create group", after, group.id))
+
+    def reparent(self, entity_id, parent):
+        entity = self.scene.get(entity_id)
+        if entity.parent == parent:
+            return
+        branch = _subtree(self.scene, entity_id)
+        moved = {item.id for item in branch}
+        if parent in moved:
+            raise ValueError("An entity cannot be parented under itself or one of its descendants.")
+
+        root = NodePath("Hierarchy transforms")
+        nodes = {None: root}
+
+        def node_for(key):
+            lineage = []
+            while key not in nodes:
+                item = self.scene.get(key)
+                lineage.append(item)
+                key = item.parent
+            node = nodes[key]
+            for item in reversed(lineage):
+                node = nodes[item.id] = node.attachNewNode(item.name)
+                pose = self.scene.component(item.id, Transform)
+                x, y, z, w = pose.rotation
+                node.setPosQuatScale(pose.position, Quat(w, x, y, z), pose.scale)
+            return node
+
+        target = node_for(parent)
+        inverse = Mat4(target.getTransform(root).getMat())
+        if not inverse.invertInPlace():
+            raise ValueError("The new parent has zero world scale.")
+        relative = node_for(entity_id).getTransform(target)
+        if max(map(abs, relative.getShear())) > 1e-5:
+            raise ValueError("This move requires shear. Adjust the parent scale or rotation first.")
+        quat = relative.getQuat()
+        pose = Transform(tuple(relative.getPos()), (quat.getI(), quat.getJ(), quat.getK(), quat.getR()),
+                         tuple(relative.getScale()))
+        after = Scene()
+        for item in self.scene.entities():
+            if item.id not in moved:
+                _copy_entity(self.scene, after, item, entity_id=item.id, parent=item.parent, name=item.name)
+        for item in branch:
+            _copy_entity(self.scene, after, item, entity_id=item.id,
+                         parent=parent if item.id == entity_id else item.parent, name=item.name)
+        after.set_transform(entity_id, pose)
+        self.history.push(_SceneCommand(self, "Reparent entity", after, entity_id))
 
     def duplicate_selection(self) -> None:
         if self.selection is None:

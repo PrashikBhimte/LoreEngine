@@ -10,12 +10,10 @@ import tempfile
 from uuid import UUID, uuid4
 import wave
 
-from panda3d.core import Filename, PNMImage
-
 from loreengine.runtime.components import MaterialOverride, ModelAsset
 
 from .codec import decode_scene, encode_scene
-from .formats import KINDS, model_dependencies
+from .formats import KINDS, model_dependencies, read_texture_image
 from .paths import resolve_asset_path
 
 
@@ -92,8 +90,11 @@ class Provenance:
     source: str
     license: str
     rights: str
+    reusable: bool = False
 
     def __post_init__(self):
+        if type(self.reusable) is not bool:
+            raise ValueError("reusable redistribution permission must be a boolean")
         for value in (self.author, self.source, self.license, self.rights):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError("asset provenance requires author, source, license and rights notes")
@@ -280,8 +281,7 @@ class Project:
         if kind == "model":
             resources = model_dependencies(source)
         elif kind == "texture":
-            if not PNMImage().read(Filename.fromOsSpecific(str(source))):
-                raise ValueError("could not decode texture")
+            read_texture_image(source)
         else:
             with wave.open(str(source), "rb") as audio:
                 if audio.getnframes() == 0:

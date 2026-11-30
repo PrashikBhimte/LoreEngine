@@ -178,11 +178,13 @@ Approval (2026-11-30): "test 4 is passed, and with this this is also approved"
 
 ## Stage 13 — Nested hierarchy and reusable asset packages
 
-See the [draft Stage 13 manual guide](docs/stages/13-manual.md).
+See the [Stage 13 manual guide](docs/stages/13-manual.md).
 
-- [ ] M13-01 — Nested hierarchy.
-- [ ] M13-02 — Reuse inside a project.
-- [ ] M13-03 — Transfer between projects.
+- [x] M13-01 — Nested hierarchy. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M13-02 — Reuse inside a project. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M13-03 — Transfer between projects. | Actual: pass | Evidence: user confirmed 2026-11-30 that the unified picker imported the GLB fixture and previously confirmed the other transfer steps.
+
+Approval (2026-11-30): "stage 13 is also approved"
 
 ## Stage 14 — Project settings and music authoring
 
