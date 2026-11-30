@@ -1,5 +1,39 @@
 # Codex evidence log
 
+## Stage 12 approval — 2026-11-30
+
+- The user passed M12-04, approved Stage 12 and authorized the Git commit. All four manual checks passed. The final automated run passed 105 tests with three recorded skips. Review is complete and there are no open stage blockers.
+- The authorized checkpoint is titled “Complete Stage 12 project naming and Windows exports.”
+
+## Stage 12 optional game icon handoff — 2026-11-30
+
+- The user confirmed M12-01 through M12-03 passed and requested a per-export Windows EXE icon before approving Stage 12. Added a PNG picker and embedded the selected image through the existing Panda3D freezer. An empty field keeps the default application icon behavior. [M12-04](docs/stages/12-manual.md#m12-04--custom-and-default-exe-icons)
+- Verified the manual PNG fixture command and ran the exporter tests on Windows x64. The focused run exited 0 with **9 passed** in 120.96 seconds. Windows extracted an icon from the custom EXE, and both custom and default builds launched after relocation. Invalid input checks and the export dialog regression passed.
+- On CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **105 passed and 3 skipped** in 148.74 seconds. The skips were the existing sandbox junction and loopback cases and opt-in live Ollama. Reviewed the chooser, bounded validation, build resources, fallback, and SBOM behavior under REVIEW.md. No dependencies changed. M12-04 manual acceptance and Stage 12 approval are pending.
+
+## Stage 12 export dialog retest — 2026-11-30
+
+- The user passed M12-01 and M12-02 and reported that M12-03 failed before the dialog opened. PySide6 raised a `TypeError` because the game-name preview passed two strings to `QFormLayout.addRow`. The neighboring framebuffer warning appeared in the editor logs during successful automated runs as well.
+- Changed the preview to a `QLabel`. Added a regression that triggers the real Export Standalone action, observes the modal dialog and checks its resolution fields, destination and game-name preview. Reviewed the focused diff and verified the regression directly.
+- On the same Windows environment, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **103 passed and 3 skipped** in 154.21 seconds, including the real Windows export and relocated launch. The three skips are the existing sandbox junction and loopback cases and the opt-in live Ollama check. Manual M12-03 retest and stage approval remain pending.
+
+## Stage 12 manual handoff — 2026-11-30
+
+- Implemented project naming, rename, title-bar display, a persistent local catalog, v1 manifest migration and named Windows outputs. Recorded the project identity, recovery and packaging decisions in [DECISIONS.md](docs/architecture/DECISIONS.md).
+- On Windows x64 with CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **102 passed and 3 skipped** in 109.52 seconds. The native export test built the system-runtime profile, checked the folder and executable name, rejected an output collision, verified SBOM provenance, and launched the relocated `Café Atrium.exe` from an unrelated working directory with a restricted PATH. It verified the exact native title and clean exit. A preceding focused run verified the stock profile as well.
+- The separate, permitted junction and local loopback rerun exited 0 with **2 passed**. The opt-in live Ollama case remains skipped. The final focused project editor, project storage and exporter unit run exited 0 with **19 passed**, including duplicate-name and duplicate-identity checks on open.
+- Verified the [Stage 12 guide](docs/stages/12-manual.md) fixture generation and v1 manifest conversion on Windows. Reviewed catalog scope and locking, malformed names, metadata-only rename, recovery, exporter collision handling, runtime-only payload and native provenance under [REVIEW.md](REVIEW.md). No new dependencies were added. `git diff --check` and Python compilation passed. Manual acceptance and approval are pending.
+
+## Stage 12 kickoff — 2026-11-30
+
+- The user approved the v2 plan and explicitly authorized Stage 12. Scope and planned checks are recorded in the [stage plan](docs/stages/12.md) and [manual guide](docs/stages/12-manual.md).
+
+## Version 2 planning — 2026-11-30
+
+- Saved Stages 12–18 with request coverage, implementation scope, regression targets and draft manual guides. [Roadmap](ROADMAP.md)
+- Stage 11 is approved at `6a64d98`. Stage 12 is awaiting authorization to start. All v2 feature stages are pending.
+- The plans scope project-name uniqueness to the local editor catalog and keep source folders stable on rename. Scene loading and one-window transitions precede the menu and player settings, which depend on that lifecycle. The audio backend and display mode changes require live Windows verification in their respective stages.
+
 ## Stage 11 closure — 2026-11-30
 
 - The user accepted the revised dark palette with "With this you can close the stage 11," and explicitly authorized the Stage 11 checkpoint on `codex/v2`. The four original manual checks and the palette follow-up are recorded in [MANUAL_TESTS.md](MANUAL_TESTS.md).

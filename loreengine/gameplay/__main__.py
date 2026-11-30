@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from panda3d.core import TextNode, WindowProperties
+from panda3d.core import TextNode
 
 from loreengine.assets.project import Project, read_json
 from loreengine.narrative.storage import StorySlot
@@ -42,8 +42,10 @@ def add_signs(root):
 
 
 def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=None, sources=None,
-             debug=False, window_size=(1024, 720)):
+             debug=False, window_size=(1024, 720), window_title=None):
     checkpoint = False
+    title = window_title or (room_project.name if room_project is not None else
+                             STORY_TITLE if story is not None else TITLE)
     while True:
         scene_id = story.scene if story is not None else "room"
         scene = (room_project or project).scene if scene_id == "room" else SCENES[scene_id]()
@@ -54,10 +56,8 @@ def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=N
             if atmosphere is not None:
                 scene.add_component(scene.create("Atmosphere").id, atmosphere)
         scripted_door = any(isinstance(item, ScriptBinding) for item in scene.components(DOOR)) if scene_id == "room" else False
-        with Runtime(scene, project=room_project or project, camera_controls=False, window_size=window_size) as runtime:
-            props = WindowProperties()
-            props.setTitle(STORY_TITLE if story is not None else TITLE)
-            runtime.window.requestProperties(props)
+        with Runtime(scene, project=room_project or project, camera_controls=False, window_size=window_size,
+                     window_title=title) as runtime:
             if scene_id == "room":
                 add_signs(runtime.scene_root)
             session = RoomSession(runtime, cues, scene=scene_id, saved=saved, audio_project=project,

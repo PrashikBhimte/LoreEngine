@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 from uuid import UUID, uuid4
@@ -20,6 +21,30 @@ from .paths import resolve_asset_path
 
 MANIFEST = "project.json"
 RECOVERY = "project.recovery.json"
+RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]", re.IGNORECASE)
+
+
+def validate_project_name(name):
+    if not isinstance(name, str) or not name or name != name.strip() or name.endswith("."):
+        raise ValueError("Enter a project name without leading or trailing whitespace or a trailing dot.")
+    if any(ord(char) < 32 or char in '<>:"/\\|?*' for char in name):
+        raise ValueError("The project name contains characters Windows does not allow in filenames.")
+    if RESERVED_NAME.fullmatch(name.split(".", 1)[0].rstrip()):
+        raise ValueError("The project name is reserved by Windows.")
+    try:
+        length = len(name.encode("utf-16-le")) // 2
+    except UnicodeEncodeError as exc:
+        raise ValueError("The project name contains invalid Unicode.") from exc
+    if length > 80:
+        raise ValueError("The project name must fit within 80 UTF-16 code units.")
+    return name
+
+
+def suggest_project_name(root):
+    try:
+        return validate_project_name(root.name)
+    except ValueError:
+        return "Untitled"
 
 
 def _encode_special(value):
@@ -28,7 +53,7 @@ def _encode_special(value):
     raise TypeError(f"unsupported JSON value: {type(value).__name__}")
 
 
-def _atomic_json(path: Path, document: dict) -> None:
+def _atomic_json(path: Path, document: dict, *, preserve_times=False) -> None:
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -39,6 +64,9 @@ def _atomic_json(path: Path, document: dict) -> None:
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
+        if preserve_times:
+            stat = path.stat()
+            os.utime(temporary, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         os.replace(temporary, path)
     finally:
         if temporary is not None:
@@ -81,9 +109,12 @@ class AssetRecord:
 
 
 class Project:
-    def __init__(self, root, scene_id, scene, records=()):
+    def __init__(self, root, scene_id, scene, records=(), *, name=None, project_id=None):
         self.root = Path(root).resolve()
         self.scene_id = scene_id
+        self._project_id = project_id if project_id is not None else scene_id
+        self._name = validate_project_name(name) if name is not None else suggest_project_name(self.root)
+        self.legacy = False
         self.scene = scene
         self.assets = {}
         paths = set()
@@ -98,12 +129,14 @@ class Project:
             self.assets[record.id] = record
 
     @classmethod
-    def create(cls, root, scene):
+    def create(cls, root, scene, *, name=None):
+        if name is not None:
+            validate_project_name(name)
         root = Path(root)
         root.mkdir(parents=True, exist_ok=True)
         if any(root.iterdir()):
             raise ValueError("choose an empty folder for the new project")
-        project = cls(root, uuid4(), scene)
+        project = cls(root, uuid4(), scene, name=name, project_id=uuid4())
         project.save(scene)
         return project
 
@@ -113,21 +146,70 @@ class Project:
         filename = RECOVERY if recover else MANIFEST
         try:
             data = read_json(resolve_asset_path(root, filename))
-            if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+            if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                    or data["schema_version"] not in (1, 2)):
                 raise ValueError("unsupported project schema version")
             scene_id, scene = decode_scene(data["scene"])
             records = [
                 AssetRecord(UUID(raw["id"]), raw["name"], raw["kind"], raw["path"], Provenance(**raw["provenance"]))
                 for raw in data["assets"]
             ]
-            project = cls(root, scene_id, scene, records)
+            name, project_id = cls._identity(data, scene_id)
+            legacy = data["schema_version"] == 1
             if recover:
-                saved_scene_id = UUID(read_json(resolve_asset_path(root, MANIFEST))["scene"]["scene_id"])
-                if saved_scene_id != scene_id:
+                saved = read_json(resolve_asset_path(root, MANIFEST))
+                saved_scene_id = UUID(saved["scene"]["scene_id"])
+                saved_name, saved_project_id = cls._identity(saved, saved_scene_id)
+                if saved_scene_id != scene_id or (not legacy and project_id != saved_project_id):
                     raise ValueError("recovery file belongs to a different project")
+                name, project_id, legacy = saved_name, saved_project_id, saved["schema_version"] == 1
+            project = cls(root, scene_id, scene, records, name=name, project_id=project_id)
+            project.legacy = legacy
             return project
         except (AttributeError, KeyError, TypeError, RecursionError) as exc:
             raise ValueError(f"malformed manifest: {filename}") from exc
+
+    @staticmethod
+    def _identity(data, scene_id):
+        if type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
+            raise ValueError("unsupported project schema version")
+        if data["schema_version"] == 1:
+            return None, scene_id
+        return validate_project_name(data["name"]), UUID(data["project_id"])
+
+    @property
+    def project_id(self):
+        return self._project_id
+
+    @property
+    def name(self):
+        return self._name
+
+    def _saved_manifest(self, manifest):
+        data = read_json(manifest)
+        try:
+            scene_id = UUID(data["scene"]["scene_id"])
+            name, project_id = self._identity(data, scene_id)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Could not read the saved project identity.") from exc
+        if project_id != self.project_id or scene_id != self.scene_id:
+            raise ValueError("Project identity changed on disk. Reopen the project.")
+        return data, name
+
+    def refresh_identity(self):
+        _, name = self._saved_manifest(self.resolve(MANIFEST))
+        self.legacy = name is None
+        if name is not None:
+            self._name = name
+
+    def rename(self, name):
+        name = validate_project_name(name)
+        manifest = self.resolve(MANIFEST)
+        data, _ = self._saved_manifest(manifest)
+        _atomic_json(manifest, data | {"schema_version": 2, "project_id": self.project_id, "name": name},
+                     preserve_times=True)
+        self._name = name
+        self.legacy = False
 
     def resolve(self, relative):
         return resolve_asset_path(self.root, relative)
@@ -166,11 +248,17 @@ class Project:
         return messages
 
     def save(self, scene, *, recovery=False):
+        # A different editor session may have renamed the project since this one opened it.
+        manifest = self.resolve(MANIFEST)
+        if manifest.is_file():
+            self.refresh_identity()
         _atomic_json(self.resolve(RECOVERY if recovery else MANIFEST), {
-            "schema_version": 1, "scene": encode_scene(scene, self.scene_id),
+            "schema_version": 2, "name": self.name, "project_id": self.project_id,
+            "scene": encode_scene(scene, self.scene_id),
             "assets": [asdict(record) for record in self.assets.values()],
         })
         if not recovery:
+            self.legacy = False
             self.scene = scene
             self.discard_recovery()
 

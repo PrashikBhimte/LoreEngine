@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from loreengine.assets.codec import decode_scene, encode_scene
-from loreengine.assets.project import MANIFEST, Project, Provenance
+from loreengine.assets.project import MANIFEST, RECOVERY, Project, Provenance, validate_project_name
 from loreengine.runtime.components import MaterialOverride, ModelAsset
 from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
@@ -109,3 +109,35 @@ def test_recovery_and_interrupted_save_preserve_last_saved_file(tmp_path, monkey
     project.save(scene)
     assert not project.recovery_available()
     assert Project.open(project.root).scene.get(entity.id).name == "Unsaved"
+
+
+@pytest.mark.parametrize("name", ["", " CON", "NUL.txt", "com¹", "game.", "game ", "a:b", "a\\b", "🎮" * 41])
+def test_project_names_reject_unusable_windows_paths(name):
+    with pytest.raises(ValueError):
+        validate_project_name(name)
+
+
+def test_v1_identity_migration_and_rename_preserve_pending_recovery(tmp_path):
+    scene = make_demo_scene()
+    project = Project.create(tmp_path / "legacy room", scene)
+    v1 = {"schema_version": 1, "scene": encode_scene(scene, project.scene_id), "assets": []}
+    manifest = project.root / MANIFEST
+    manifest.write_text(json.dumps(v1), encoding="utf-8")
+    legacy = Project.open(project.root)
+    assert (legacy.name, legacy.project_id, legacy.legacy) == ("legacy room", project.scene_id, True)
+    edit = scene.create("Pending edit")
+    (project.root / RECOVERY).write_text(
+        json.dumps(v1 | {"scene": encode_scene(scene, project.scene_id)}), encoding="utf-8",
+    )
+    legacy.rename("Atrium Trial")
+    saved = Project.open(project.root)
+    assert (saved.name, saved.project_id, saved.legacy) == ("Atrium Trial", project.scene_id, False)
+    assert saved.recovery_available()
+    with pytest.raises(KeyError):
+        saved.scene.get(edit.id)
+    recovered = Project.open(project.root, recover=True)
+    assert recovered.name == saved.name
+    assert recovered.scene.get(edit.id).name == "Pending edit"
+    legacy.rename("Café Atrium")
+    recovered.save(recovered.scene)
+    assert Project.open(project.root).name == "Café Atrium"

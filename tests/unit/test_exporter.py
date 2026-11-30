@@ -1,7 +1,9 @@
 import pytest
 
 from loreengine.assets.project import Project, Provenance, read_json
-from loreengine.exporter.build import SYSTEM_VC_DLLS, build, external_imports, preflight, stage_project, use_system_vc_runtime
+from loreengine.exporter.build import (
+    SYSTEM_VC_DLLS, build, external_imports, preflight, read_icon, stage_project, use_system_vc_runtime,
+)
 from loreengine.exporter.inventory import digest, inventory, require_review
 from loreengine.gameplay.room import DOOR, make_room, prepare_audio
 from loreengine.runtime.components import ScriptBinding
@@ -52,6 +54,16 @@ def test_failed_export_preserves_previous_output(tmp_path):
     with pytest.raises(ValueError, match="new output folder|requires Windows"):
         build(tmp_path / "room", output)
     assert sentinel.read_text(encoding="utf-8") == "previous build"
+
+
+def test_invalid_game_icon_is_rejected(tmp_path):
+    icon = tmp_path / "bad.png"
+    icon.write_bytes(b"not an image")
+    with pytest.raises(ValueError, match="valid PNG"):
+        read_icon(icon)
+    icon.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x20\x00\x00\x00\x21")
+    with pytest.raises(ValueError, match="square"):
+        read_icon(icon)
 
 
 def test_clearance_binds_every_file_and_native_notice(tmp_path):

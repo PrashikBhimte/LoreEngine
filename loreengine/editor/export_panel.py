@@ -4,7 +4,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QPushButton, QSpinBox,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QLineEdit, QPushButton, QSpinBox,
 )
 
 from loreengine.gameplay.room import is_room_scene
@@ -50,12 +50,24 @@ class ExportControls(QObject):
                 startup.setCurrentIndex(startup.count() - 1)
         width = QSpinBox(minimum=320, maximum=3840, value=1024)
         height = QSpinBox(minimum=240, maximum=2160, value=720)
-        destination = QLineEdit(placeholderText="New output folder")
+        destination = QLineEdit(placeholderText="Folder that will contain the export")
+        icon = QLineEdit(placeholderText="Default application icon")
+        choose_icon = QPushButton("Choose icon…")
+
+        def browse_icon():
+            path, _ = QFileDialog.getOpenFileName(dialog, "Choose a game icon", icon.text(), "PNG images (*.png)")
+            if path:
+                icon.setText(path)
+
+        choose_icon.clicked.connect(browse_icon)
         system_runtime = QCheckBox("Require Microsoft's x64 runtime on the target")
         choose = QPushButton("Browse…")
         choose.clicked.connect(lambda: self.choose_output(dialog, destination))
         for label, control in (("Startup", startup), ("Width", width), ("Height", height),
-                               ("Output folder", destination), ("", choose), ("Windows runtime", system_runtime)):
+                               ("Destination parent", destination), ("", choose),
+                               ("Game folder and EXE", QLabel(f"{project.name} / {project.name}.exe")),
+                               ("Game icon", icon), ("", choose_icon),
+                               ("Windows runtime", system_runtime)):
             layout.addRow(label, control)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Build test export")
@@ -65,28 +77,33 @@ class ExportControls(QObject):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         if not destination.text().strip():
-            window.projects.warn("Choose a new output folder.")
+            window.projects.warn("Choose a destination parent folder.")
             return
         sources = window.scripts.prepare()
         if sources is None:
             return
         self.start(project.root, destination.text().strip(), startup.currentData(),
-                   width.value(), height.value(), sources, system_vc_runtime=system_runtime.isChecked())
+                   width.value(), height.value(), sources, system_vc_runtime=system_runtime.isChecked(),
+                   output_parent=True, icon=icon.text().strip() or None)
 
     @staticmethod
     def choose_output(dialog, destination):
-        path, _ = QFileDialog.getSaveFileName(dialog, "Choose a new build folder", destination.text(),
-                                              options=QFileDialog.Option.DontConfirmOverwrite)
+        path = QFileDialog.getExistingDirectory(dialog, "Choose the destination parent", destination.text())
         if path:
             destination.setText(path)
 
-    def start(self, root, destination, startup, width, height, sources, *, system_vc_runtime=False):
+    def start(self, root, destination, startup, width, height, sources, *, system_vc_runtime=False,
+              output_parent=False, icon=None):
         args = ["-m", "loreengine.exporter.build", str(root), str(destination),
                 "--startup", startup, "--resolution", str(width), str(height)]
         for relative, source in sources.items():
             args.extend(["--approved-source", f"{relative}={source.digest}"])
         if system_vc_runtime:
             args.append("--system-vc-runtime")
+        if output_parent:
+            args.append("--output-parent")
+        if icon is not None:
+            args.extend(["--icon", str(icon)])
         self.window.projects.log(f"Building Windows test export: {destination}")
         self.process.start(sys.executable, args)
         self.sync()

@@ -21,7 +21,7 @@ def create(directory):
     graph = Graph(story, SCENES)
     scene = make_room()
     scene.add_component(scene.create("Maintenance air").id, Atmosphere((0.21, 0.28, 0.33), 0.055, 0.9))
-    project = Project.create(directory, scene)
+    project = Project.create(directory, scene, name="The Last Room")
     _atomic_json(project.resolve("story.json"), graph.document)
     return project
 

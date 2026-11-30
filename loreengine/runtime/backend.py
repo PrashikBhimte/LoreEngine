@@ -60,7 +60,8 @@ class Runtime:
 
     def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
                  offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None,
-                 camera_controls: bool = True, window_size: tuple[int, int] = (1024, 720)):
+                 camera_controls: bool = True, window_size: tuple[int, int] = (1024, 720),
+                 window_title: str = "LoreEngine | Stage 01 — Core Runtime"):
         self._base = None
         self._readback = None
         self._events = DirectObject()
@@ -93,7 +94,7 @@ class Runtime:
             self._root = self._base.render.attachNewNode("LoreEngine scene")
             if window or offscreen_size is not None:
                 props = WindowProperties()
-                props.setTitle("LoreEngine | Stage 01 — Core Runtime")
+                props.setTitle(window_title)
                 props.setSize(*(offscreen_size or window_size))
                 output_type = "offscreen" if offscreen_size is not None else "onscreen"
                 if not self._base.openDefaultWindow(props=props, type=output_type):

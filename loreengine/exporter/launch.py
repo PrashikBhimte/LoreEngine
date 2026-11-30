@@ -18,19 +18,20 @@ def main():
     root = Path(sys.executable).resolve().parent
     config = read_json(root / "game.json")
     scene_id = UUID(config["id"])
-    data = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "LoreEngine" / str(scene_id)
+    project_id = UUID(config.get("project_id", config["id"]))
+    data = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "LoreEngine" / str(project_id)
     data.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, filename=data / "runtime.log", encoding="utf-8",
                         format="%(asctime)s %(levelname)s %(message)s")
     try:
         project = Project.open(root / "game")
-        if project.scene_id != scene_id:
+        if project.scene_id != scene_id or project.project_id != project_id:
             raise ValueError("the staged game does not match its startup configuration")
         size = tuple(config["resolution"])
         sources = approved_room_sources(project, config["sources"])
         logging.info("Starting %s at %d x %d", config["startup"], *size)
         if config["startup"] == "scene":
-            with Runtime(project.scene, project=project, window_size=size) as runtime:
+            with Runtime(project.scene, project=project, window_size=size, window_title=project.name) as runtime:
                 runtime.enable_scripts(project.scene, sources)
                 runtime.run()
         else:

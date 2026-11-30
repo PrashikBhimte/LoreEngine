@@ -1,5 +1,6 @@
 from time import monotonic
 from pathlib import Path
+from shutil import copytree
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QSettings, QTimer, Qt
@@ -249,6 +250,54 @@ def test_project_asset_browser_drop_material_prefab_reopen_and_missing(editor, t
         # when the shared editor fixture closes.
         controls.asset_dirty = False
         document.history.setClean()
+
+
+def test_project_catalog_checks_name_and_identity_across_editor_sessions(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    settings_path = str(tmp_path / "catalog.ini")
+    first_window = EditorWindow(settings=QSettings(settings_path, QSettings.Format.IniFormat))
+    try:
+        first = first_window.projects.create_named(tmp_path / "source", "Untitled")
+        first_window.projects.set_project(first)
+        assert first_window.windowTitle() == "Untitled — LoreEngine Editor"
+        first_window.projects.rename_project(first, "Atrium Trial")
+        assert first_window.windowTitle() == "Atrium Trial — LoreEngine Editor"
+        reserved = first_window.projects.create_named(tmp_path / "reserved", "Untitled")
+    finally:
+        first_window.close()
+        app.processEvents()
+
+    second_window = EditorWindow(settings=QSettings(settings_path, QSettings.Format.IniFormat))
+    try:
+        with second_window.projects.catalog.edit():
+            assert second_window.projects.catalog.untitled() == "Untitled 2"
+        with pytest.raises(ValueError, match="already exists"):
+            second_window.projects.create_named(tmp_path / "duplicate", "untitled")
+        assert not (tmp_path / "duplicate").exists()
+        second = second_window.projects.create_named(tmp_path / "second", "Untitled 2")
+        with pytest.raises(ValueError, match="already exists"):
+            second_window.projects.rename_project(second, "untitled")
+        assert Project.open(second.root).name == "Untitled 2"
+        original_root = first.root
+        moved = original_root.rename(tmp_path / "relocated source")
+        second_window.projects._open_path(moved)
+        assert second_window.windowTitle() == "Atrium Trial — LoreEngine Editor"
+        assert second_window.projects.project.project_id == first.project_id
+        assert not original_root.exists()
+        with pytest.raises(ValueError, match="already exists"):
+            second_window.projects.create_named(tmp_path / "another", "atrium trial")
+        external = Project.create(tmp_path / "external", second_window.document.scene, name="ATRIUM TRIAL")
+        with pytest.raises(ValueError, match="already exists"):
+            second_window.projects._open_path(external.root)
+        copied = tmp_path / "duplicate identity"
+        copytree(moved, copied)
+        with pytest.raises(ValueError, match="another location"):
+            second_window.projects._open_path(copied)
+        assert second_window.projects.project.root == moved
+        assert Project.open(reserved.root).name == "Untitled"
+    finally:
+        second_window.close()
+        app.processEvents()
 
 
 def test_last_project_reopens_and_moved_path_falls_back(tmp_path):

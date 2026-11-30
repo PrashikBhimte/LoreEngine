@@ -8,12 +8,13 @@ from PySide6.QtCore import QMimeData, QObject, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
 from loreengine.assets.project import MANIFEST, Project, Provenance
 from loreengine.runtime.components import BoxMesh, MaterialOverride, ModelAsset
 
+from .project_catalog import ProjectCatalog
 from .viewport import ASSET_MIME
 
 
@@ -56,6 +57,7 @@ class ProjectControls(QObject):
         self.window = window
         self.document = window.document
         self.settings = settings
+        self.catalog = ProjectCatalog(settings)
         self.asset_dirty = False
         self.audio_playing = False
         self.autosave_timer = QTimer(self, interval=15000)
@@ -66,7 +68,8 @@ class ProjectControls(QObject):
         self.new_action = window._action("New Project…", self.new_dialog, QKeySequence.StandardKey.New)
         self.open_action = window._action("Open Project…", self.open_dialog, QKeySequence.StandardKey.Open)
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
-        menu.addActions([self.new_action, self.open_action, self.save_action])
+        self.rename_action = window._action("Rename Project…", self.rename_dialog)
+        menu.addActions([self.new_action, self.open_action, self.save_action, self.rename_action])
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
@@ -134,6 +137,7 @@ class ProjectControls(QObject):
     def set_project(self, project, *, recovered=False):
         self.stop_audio()
         self.document.open_project(project)
+        self.update_title()
         self.window.story.open(project)
         self.asset_dirty = recovered
         self.update_browser()
@@ -162,9 +166,58 @@ class ProjectControls(QObject):
         path = QFileDialog.getExistingDirectory(self.window, "Choose an empty folder for the new project")
         if path and self.confirm_leave():
             try:
-                self.set_project(Project.create(path, self.document.scene))
+                with self.catalog.edit():
+                    suggestion = self.catalog.untitled()
+                name = self.choose_name("New Project", suggestion)
+                if name is not None:
+                    self.set_project(self.create_named(path, name))
             except (OSError, ValueError, KeyError) as exc:
                 self.error("Could not create project", exc)
+
+    def choose_name(self, title, suggestion, project_id=None):
+        while True:
+            name, accepted = QInputDialog.getText(self.window, title, "Project name", text=suggestion)
+            if not accepted:
+                return None
+            try:
+                with self.catalog.edit():
+                    self.catalog.check(name, project_id)
+            except ValueError as exc:
+                self.error(title, exc)
+                if title == "New Project":
+                    with self.catalog.edit():
+                        suggestion = self.catalog.untitled()
+                else:
+                    suggestion = name
+            else:
+                return name
+
+    def create_named(self, path, name):
+        with self.catalog.edit():
+            self.catalog.check(name)
+            project = Project.create(path, self.document.scene, name=name)
+            self.catalog.register(project)
+        return project
+
+    def rename_project(self, project, name):
+        with self.catalog.edit():
+            self.catalog.check_location(project)
+            self.catalog.check(name, project.project_id)
+            project.rename(name)
+            self.catalog.register(project)
+        if project is self.project:
+            self.update_title()
+
+    def rename_dialog(self):
+        try:
+            name = self.choose_name("Rename Project", self.project.name, self.project.project_id)
+            if name is not None:
+                self.rename_project(self.project, name)
+        except (OSError, ValueError) as exc:
+            self.error("Could not rename project", exc)
+
+    def update_title(self):
+        self.window.setWindowTitle(f"{self.project.name} — LoreEngine Editor")
 
     def open_dialog(self):
         filename, _ = QFileDialog.getOpenFileName(self.window, "Open project", "", "LoreEngine (project.json)")
@@ -187,6 +240,7 @@ class ProjectControls(QObject):
         if self.project is not None and self.project.root == project.root:
             project = Project.open(root)
         recovered = False
+        discard_recovery = False
         if project.recovery_available():
             answer = QMessageBox.question(
                 self.window, "Recovery available",
@@ -199,7 +253,20 @@ class ProjectControls(QObject):
                 project = Project.open(root, recover=True)
                 recovered = True
             else:
-                project.discard_recovery()
+                discard_recovery = True
+        if project.legacy:
+            name = self.choose_name("Name Existing Project", project.name, project.project_id)
+            if name is None:
+                return
+            self.rename_project(project, name)
+        else:
+            with self.catalog.edit():
+                project.refresh_identity()
+                self.catalog.check_location(project)
+                self.catalog.check(project.name, project.project_id)
+                self.catalog.register(project)
+        if discard_recovery:
+            project.discard_recovery()
         self.set_project(project, recovered=recovered)
 
     def save_dialog(self):
@@ -210,12 +277,14 @@ class ProjectControls(QObject):
 
     def save_current(self):
         try:
-            self.project.save(self.document.scene)
-            self.window.story.save()
+            with self.catalog.edit():
+                self.project.save(self.document.scene)
+                self.window.story.save()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.error("Could not save project", exc)
             return False
         self.asset_dirty = False
+        self.update_title()
         self.document.history.setClean()
         self.log("Saved project.json.")
         return True
@@ -225,7 +294,9 @@ class ProjectControls(QObject):
             return
         try:
             if self.dirty():
-                self.project.save(self.document.scene, recovery=True)
+                with self.catalog.edit():
+                    self.project.save(self.document.scene, recovery=True)
+                self.update_title()
             else:
                 self.project.discard_recovery()
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -362,6 +433,7 @@ class ProjectControls(QObject):
         enabled = not self.window.viewport.playing
         for action in (self.new_action, self.open_action, self.save_action):
             action.setEnabled(enabled)
+        self.rename_action.setEnabled(enabled and self.project is not None)
         self.import_button.setEnabled(enabled and self.project is not None)
         selected = self.document.selection
         self.prefab_button.setEnabled(enabled and self.project is not None and selected is not None)

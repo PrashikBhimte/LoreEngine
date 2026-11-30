@@ -195,6 +195,85 @@
       "approval_date": "2026-11-30",
       "checkpoint_subject": "Complete Stage 11 editor appearance and preferences",
       "blockers": []
+    },
+    {
+      "id": 12,
+      "name": "Project names and named Windows exports",
+      "status": "approved",
+      "plan": "docs/stages/12.md",
+      "manual_guide": "docs/stages/12-manual.md",
+      "manual": "pass",
+      "manual_passed": ["M12-01", "M12-02", "M12-03", "M12-04"],
+      "manual_date": "2026-11-30",
+      "manual_follow_up": "User passed M12-01 through M12-03, requested optional standalone EXE icon selection, then confirmed M12-04 passed.",
+      "automated": "pass",
+      "automated_evidence": "Windows x64, CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16. After the optional icon addition, full pytest exited 0 with 105 passed and 3 skipped in 148.74 seconds. Windows extracted the custom embedded icon, and custom and default EXEs launched after relocation. Junction and loopback skips passed on the earlier permitted Stage 12 rerun. Live Ollama remains opt-in.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "approval_text": "test 4 is passed, and with this this is also approved",
+      "checkpoint_subject": "Complete Stage 12 project naming and Windows exports",
+      "blockers": []
+    },
+    {
+      "id": 13,
+      "name": "Nested hierarchy and reusable asset packages",
+      "status": "pending",
+      "plan": "docs/stages/13.md",
+      "manual_guide": "docs/stages/13-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 14,
+      "name": "Project settings and music authoring",
+      "status": "pending",
+      "plan": "docs/stages/14.md",
+      "manual_guide": "docs/stages/14-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 15,
+      "name": "Authored scenes and single-window loading",
+      "status": "pending",
+      "plan": "docs/stages/15.md",
+      "manual_guide": "docs/stages/15-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 16,
+      "name": "Game menus, openings and save slots",
+      "status": "pending",
+      "plan": "docs/stages/16.md",
+      "manual_guide": "docs/stages/16-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 17,
+      "name": "In-game display, audio and controls",
+      "status": "pending",
+      "plan": "docs/stages/17.md",
+      "manual_guide": "docs/stages/17-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 18,
+      "name": "V2 demo and Windows release verification",
+      "status": "pending",
+      "plan": "docs/stages/18.md",
+      "manual_guide": "docs/stages/18-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
     }
   ]
 }

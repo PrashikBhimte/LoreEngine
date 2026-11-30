@@ -164,3 +164,61 @@ See the [Stage 11 manual test guide](docs/stages/11-manual.md).
 
 Approval (2026-11-30): "With this you can close the stage 11."
 Feedback: The user confirmed all four original checks passed and accepted the charcoal and gray dark theme revision.
+
+## Stage 12 — Project names and named Windows exports
+
+See the [Stage 12 manual guide](docs/stages/12-manual.md).
+
+- [x] M12-01 — Create and reject duplicates. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M12-02 — Rename and reopen. | Actual: pass | Evidence: user confirmed 2026-11-30
+- [x] M12-03 — Name and launch an export. | Actual: pass | Evidence: user confirmed the retest passed 2026-11-30
+- [x] M12-04 — Export with a custom game icon and verify the default. | Actual: pass | Evidence: user confirmed 2026-11-30
+
+Approval (2026-11-30): "test 4 is passed, and with this this is also approved"
+
+## Stage 13 — Nested hierarchy and reusable asset packages
+
+See the [draft Stage 13 manual guide](docs/stages/13-manual.md).
+
+- [ ] M13-01 — Nested hierarchy.
+- [ ] M13-02 — Reuse inside a project.
+- [ ] M13-03 — Transfer between projects.
+
+## Stage 14 — Project settings and music authoring
+
+See the [draft Stage 14 manual guide](docs/stages/14-manual.md).
+
+- [ ] M14-01 — Project settings persistence.
+- [ ] M14-02 — Music import and reviewed playback.
+
+## Stage 15 — Authored scenes and single-window loading
+
+See the [draft Stage 15 manual guide](docs/stages/15-manual.md).
+
+- [ ] M15-01 — Edit both demo rooms.
+- [ ] M15-02 — Load and transition in one window.
+- [ ] M15-03 — Handle transition failure.
+
+## Stage 16 — Game menus, openings and save slots
+
+See the [draft Stage 16 manual guide](docs/stages/16-manual.md).
+
+- [ ] M16-01 — Author and preview game screens.
+- [ ] M16-02 — Save, autosave and reload.
+- [ ] M16-03 — Navigate and quit.
+
+## Stage 17 — In-game display, audio and controls
+
+See the [draft Stage 17 manual guide](docs/stages/17-manual.md).
+
+- [ ] M17-01 — Fullscreen and resolution recovery.
+- [ ] M17-02 — Audio and input controls.
+- [ ] M17-03 — Author and export settings defaults.
+
+## Stage 18 — V2 demo and Windows release verification
+
+See the [draft Stage 18 manual guide](docs/stages/18-manual.md).
+
+- [ ] M18-01 — Complete both demo routes.
+- [ ] M18-02 — Verify upgrade and reuse.
+- [ ] M18-03 — Inspect the release candidate.

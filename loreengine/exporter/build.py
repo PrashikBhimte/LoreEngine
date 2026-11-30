@@ -7,10 +7,13 @@ from importlib.metadata import distribution
 import os
 from pathlib import Path
 import shutil
+from struct import unpack
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import ZipFile
+
+from panda3d.core import PNMImage, StringStream
 
 from loreengine.assets.formats import model_dependencies
 from loreengine.assets.project import Project, _atomic_json, read_json
@@ -36,6 +39,7 @@ setup(name="loreengine-export", version="0.0.0",
       options={"build_apps": json.loads(Path("freeze.json").read_text(encoding="utf-8"))})
 """
 ENGINE_PACKAGES = ("assets", "gameplay", "narrative", "runtime", "sdk")
+FREEZER_APP = "LoreEngineGame"
 
 
 def preflight(root, startup, resolution, approvals):
@@ -61,7 +65,8 @@ def preflight(root, startup, resolution, approvals):
 def stage_project(project, sources, startup, resolution, output):
     game = output / "game"
     game.mkdir()
-    staged = Project(game, project.scene_id, project.scene, project.assets.values())
+    staged = Project(game, project.scene_id, project.scene, project.assets.values(),
+                     name=project.name, project_id=project.project_id)
     staged.save(project.scene)
     for record in project.assets.values():
         source = project.path(record.id, record.kind)
@@ -90,11 +95,31 @@ def stage_project(project, sources, startup, resolution, output):
         generated, _ = prepare_audio(audio, make_room())
         generated.root.rename(output / "cues")
         shutil.rmtree(audio)
-    _atomic_json(output / "game.json", {"id": str(project.scene_id), "startup": startup,
+    _atomic_json(output / "game.json", {"id": str(project.scene_id), "project_id": str(project.project_id),
+                 "startup": startup,
                  "resolution": list(resolution), "sources": {name: source.digest for name, source in sources.items()}})
 
 
-def freeze(work, wheel, log):
+def read_icon(path):
+    path = Path(path)
+    if path.suffix.lower() != ".png":
+        raise ValueError("Choose a PNG file for the game icon.")
+    limit = 1024 * 1024
+    with path.open("rb") as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("The game icon PNG must be 1 MiB or smaller.")
+    if len(data) < 24 or data[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        raise ValueError("The game icon file is not a valid PNG.")
+    width, height = unpack(">II", data[16:24])
+    if width != height or not 32 <= width <= 256:
+        raise ValueError("The game icon must be square and between 32 and 256 pixels per side.")
+    if not PNMImage().read(StringStream(data), "game-icon.png"):
+        raise ValueError("Could not decode the game icon PNG.")
+    return data
+
+
+def freeze(work, wheel, log, *, icon=None):
     package = work / "loreengine"
     package.mkdir()
     (package / "__init__.py").touch()
@@ -105,15 +130,19 @@ def freeze(work, wheel, log):
     shutil.copyfile(Path(__file__).with_name("launch.py"), work / "launch_game.py")
     (work / "requirements.txt").write_text(wheel.as_uri() + "\n", encoding="utf-8")
     (work / "setup.py").write_text(SETUP, encoding="utf-8")
-    _atomic_json(work / "freeze.json", {
-        "gui_apps": {"LoreEngineGame": "launch_game.py"}, "platforms": ["win_amd64"],
+    options = {
+        "gui_apps": {FREEZER_APP: "launch_game.py"}, "platforms": ["win_amd64"],
         "requirements_path": "requirements.txt", "use_optimized_wheels": False, "plugins": ["pandagl"],
-        "include_modules": {"LoreEngineGame": ["winsound", "gltf"]},
+        "include_modules": {FREEZER_APP: ["winsound", "gltf"]},
         "exclude_modules": {"*": ["PySide6", "shiboken6", "loreengine.editor", "loreengine.intelligence",
                                   "tkinter", "setuptools", "pip", "pytest", "test", "gltf.viewer", "simplepbr",
                                   "_testcapi", "_testinternalcapi", "_testlimitedcapi"]},
         "extra_prc_data": "audio-library-name null\n",
-    })
+    }
+    if icon is not None:
+        (work / "game-icon.png").write_bytes(icon)
+        options["icons"] = {FREEZER_APP: "game-icon.png"}
+    _atomic_json(work / "freeze.json", options)
     env = dict(os.environ, PIP_NO_INDEX="1", PYTHONUTF8="1")
     env.pop("PYTHONPATH", None)
     with log.open("w", encoding="utf-8") as stream:
@@ -151,7 +180,7 @@ def copy_notices(output, wheel, project):
     _atomic_json(folder / "asset-credits.json", {item.path: asdict(item.provenance) for item in project.assets.values()})
 
 
-def identify_native(records, wheel):
+def identify_native(records, wheel, executable):
     by_hash = {item["sha256"]: item for item in records if "imports" in item}
     names = {Path(item["path"]).name.lower() for item in by_hash.values()}
     with ZipFile(wheel) as archive:
@@ -167,7 +196,7 @@ def identify_native(records, wheel):
             if key in by_hash:
                 by_hash[key]["origin"] = f"{wheel.name}!/{member}"
     for item in by_hash.values():
-        if item["path"] == "LoreEngineGame.exe":
+        if item["path"] == executable:
             item["origin"] = "Generated by Panda3D build_apps from LoreEngine"
         item.setdefault("origin", "Requires additional provenance review")
 
@@ -188,14 +217,19 @@ def use_system_vc_runtime(payload):
 
 
 def build(root, output, *, startup="story", resolution=(1024, 720), approvals=None, wheel=None, cg_free=False,
-          system_vc_runtime=False):
+          system_vc_runtime=False, output_parent=False, icon=None):
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
         raise ValueError("building this export requires Windows x64 and CPython 3.13")
     output = Path(output).resolve()
     root = Path(root).resolve()
+    if output_parent:
+        project, sources = preflight(root, startup, resolution, approvals or {})
+        output = output / project.name
     if output.exists() or output.is_relative_to(root):
         raise ValueError("choose a new output folder outside the project")
-    project, sources = preflight(root, startup, resolution, approvals or {})
+    if not output_parent:
+        project, sources = preflight(root, startup, resolution, approvals or {})
+    icon_data = read_icon(icon) if icon is not None else None
     wheel = Path(wheel or WHEEL_DIR / PANDA_WHEEL).resolve()
     if not wheel.is_file():
         raise ValueError(f"cached Panda3D wheel is missing: {wheel}")
@@ -208,9 +242,18 @@ def build(root, output, *, startup="story", resolution=(1024, 720), approvals=No
     with TemporaryDirectory(prefix="loreexport-", dir=output.parent) as temporary:
         work = Path(temporary)
         log = output.with_name(output.name + ".build.log")
-        with log.open("x", encoding="utf-8"):
-            pass
-        payload = freeze(work, wheel, log)
+        try:
+            with log.open("x", encoding="utf-8"):
+                pass
+        except FileExistsError:
+            with NamedTemporaryFile(dir=output.parent, prefix=f"{output.name}.", suffix=".build.log",
+                                    delete=False) as retry_log:
+                log = Path(retry_log.name)
+        payload = freeze(work, wheel, log, icon=icon_data)
+        executable = f"{project.name}.exe"
+        frozen = payload / f"{FREEZER_APP}.exe"
+        if frozen.name != executable:
+            frozen.rename(payload / executable)
         stage_project(project, sources, startup, resolution, payload)
         removed = use_system_vc_runtime(payload) if system_vc_runtime else []
         copy_notices(payload, wheel, project)
@@ -221,7 +264,7 @@ def build(root, output, *, startup="story", resolution=(1024, 720), approvals=No
         unresolved = external_imports(records, prerequisite=SYSTEM_VC_DLLS if system_vc_runtime else ())
         if unresolved:
             raise ValueError("unresolved native dependencies: " + ", ".join(unresolved))
-        identify_native(records, wheel)
+        identify_native(records, wheel, executable)
         sbom = {"format": "LoreEngine payload inventory", "version": 1, "target": "win_amd64",
                 "wheel_sha256": wheel_digest, "files": records, "release_status": "test-candidate; commercial clearance pending"}
         if system_vc_runtime:
@@ -260,6 +303,8 @@ def main():
     parser.add_argument("--wheel", type=Path)
     parser.add_argument("--cg-free", action="store_true")
     parser.add_argument("--system-vc-runtime", action="store_true")
+    parser.add_argument("--output-parent", action="store_true", help="Create the named game folder inside OUTPUT.")
+    parser.add_argument("--icon", type=Path, help="Optional square PNG to embed in the Windows executable.")
     parser.add_argument("--verify-review", type=Path, metavar="CLEARANCE_JSON")
     args = parser.parse_args()
     try:
@@ -271,7 +316,8 @@ def main():
             parser.error("provide an output folder")
         print(build(args.project, args.output, startup=args.startup, resolution=args.resolution,
                     approvals=dict(value.rsplit("=", 1) for value in args.approved_source), wheel=args.wheel,
-                    cg_free=args.cg_free, system_vc_runtime=args.system_vc_runtime))
+                    cg_free=args.cg_free, system_vc_runtime=args.system_vc_runtime, output_parent=args.output_parent,
+                    icon=args.icon))
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"Export failed. {exc}\n")
 

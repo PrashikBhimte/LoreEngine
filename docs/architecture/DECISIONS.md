@@ -101,3 +101,13 @@ Use Qt Fusion and a LoreEngine palette for portable editor chrome. Qt actions re
 The dark palette uses near-black and charcoal surfaces with neutral gray selection backgrounds. The mint accent is reserved for branding and links.
 
 The original hexagonal L mark has an SVG source and a multi-resolution ICO used by Qt and the Windows Explorer shortcut. The shortcut launches the source editor through the local virtual environment. A redistributable editor executable would need its own packaging and license review. The Help menu displays the repository's existing third-party notices, licensing policy, and bundled license files. The repository currently contains no top-level LoreEngine license grant.
+
+## Stage 12 — Project identity and export naming
+
+Project manifest v2 adds a Windows-safe display name and a stable project UUID. The nested scene format keeps its own schema and ID. Legacy manifests derive their project UUID from the scene ID so their existing standalone player-data location remains valid. Their source folder provides the suggested name. Rename atomically updates saved metadata and preserves the manifest timestamp so pending recovery stays available. A recovered project takes its name and ID from the saved manifest.
+
+The editor stores its local catalog in per-user QSettings. Name comparisons use Unicode normalization and case folding. A short cross-process lock serializes catalog edits and editor saves. The catalog retains names for missing paths, allowing moved projects to reopen under the same ID. A second source copy with an intact original and the same ID is rejected.
+
+The editor passes a destination parent and the build process derives the final folder from the saved project name. Direct exporter calls can still pass a final folder. Panda3D freezes a fixed internal app target, then the builder names the executable before inventory and publication to the output directory. Existing output folders are rejected. Build logs distinguish retry attempts. The staged manifest carries the workflow's project UUID and title into the standalone runtime. No dependency or license inventory changes were introduced by the naming feature.
+
+The optional icon is a per-export input. The builder validates a bounded PNG, writes it to temporary build storage, and passes it to the existing Panda3D Windows resource builder. The final executable hash covers the embedded icon. An export with an empty icon field uses the existing freezer options.
