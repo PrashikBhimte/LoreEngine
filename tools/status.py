@@ -3,7 +3,9 @@ import json, re
 root = Path(__file__).resolve().parents[1]
 data = json.loads((root / 'progress.json').read_text())
 manual = (root / 'MANUAL_TESTS.md').read_text()
-print('Current stage:', data['current_stage'])
+if 'engine_version' in data:
+    print('Engine version:', data['engine_version'])
+print('Current stage:', data['current_stage'] if data['current_stage'] is not None else 'none active')
 for s in data['stages']:
     n = f"{s['id']:02d}"
     checks = re.findall(r'^- \[([ xX])\] M'+n+r'-', manual, re.M)

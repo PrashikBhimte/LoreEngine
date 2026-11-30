@@ -139,12 +139,15 @@ Feedback: User reported smooth VM gameplay, audible sound and both endings worki
 Release candidate VM retest: **pass**. The user confirmed that the `final` system-runtime export worked on their Windows VM after the prerequisite follow-up.
 
 ## Stage 10 — Demo and release
-- [ ] M10-01 — Create scene in editor. | Actual: not_run | Evidence: —
-- [ ] M10-02 — generate behavior with real AI. | Actual: not_run | Evidence: —
-- [ ] M10-03 — approve and play. | Actual: not_run | Evidence: —
-- [ ] M10-04 — export. | Actual: not_run | Evidence: —
-- [ ] M10-05 — play standalone. | Actual: not_run | Evidence: —
-- [ ] M10-06 — record actual results and known limitations. | Actual: not_run | Evidence: —
 
-Approval: pending
-Feedback: —
+See the [Stage 10 manual test guide](docs/stages/10-manual.md).
+
+- [x] M10-01 — Create scene in editor. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+- [x] M10-02 — generate behavior with real AI. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+- [x] M10-03 — approve and play. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+- [x] M10-04 — export. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+- [x] M10-05 — play standalone. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+- [x] M10-06 — record actual results and known limitations. | Actual: pass | Evidence: user confirmed all Stage 10 manual checks passed
+
+Approval: approved by the user. Stage 10 completes the LoreEngine Version 1 baseline.
+Feedback: User confirmed all six tests passed and explicitly approved Stage 10 after reviewing the skipped-test findings.

@@ -1,5 +1,27 @@
 # Codex evidence log
 
+## LoreEngine Version 1 (1.0.0) — baseline complete
+
+- The user explicitly approved Stage 10 after all six manual tests passed and the automated skips were reviewed. All eleven original stages, 00 through 10, are approved.
+- The Version 1 checkpoint closes the original development and demo milestone. Future Version 2 features are open for separate planning. Stage 09's publisher approval remains scoped to the exact export identified in its release evidence.
+
+## Stage 10 manual results and skipped-test follow-up
+
+- The user explicitly passed M10-01 through M10-06. Stage approval is still pending.
+- Reran `test_directory_link_cannot_escape_project` and `test_ollama_protocol_against_simulated_http_server` with junction and loopback access. Both passed in 1.91 s. The ordinary sandbox had skipped those operations. The opt-in live Ollama pytest case was skipped because `LOREENGINE_TEST_OLLAMA` was unset. It passed separately in Stage 07, and the user confirmed real generation and review/play in Stage 10.
+- The skipped tests leave no uncovered Stage 10 acceptance blocker. Any public release uses its own exact-payload approval, independent of this manual milestone.
+
+## Stage 10 manual handoff — 2026-11-30
+
+- Prepared The Last Room as an ordinary editable project. The fixture reuses the established key, door, note, switch and Dispatch game flow and adds stored light and fog settings and opening text. The editor export dialog can select the existing system-runtime build profile.
+- Windows regression command `.venv\Scripts\python.exe -m pytest -q -rs tests spikes/stage00` reported 89 passed and three existing skips in 188.57 s. The suite covers runtime endings and save/load, fixture validation and restore, and the Stage 09 frozen-build smoke path. The skipped live-inference case and hardware-dependent validation remain for manual checks.
+- Created and profiled `build/stage10-demo-review/project`, exported the 960 × 640 system-runtime candidate and verified its inventory. The candidate launched from a relocated folder with Python removed from PATH and no Ollama process. The native runtime started and shut down with exit 0. The 60-frame render/readback profile and inventory comparison are in the [demo release notes](docs/stages/10-release.md).
+- Reviewed the candidate against the Stage 09 baseline and [REVIEW.md](REVIEW.md). The executable and project files changed. The Stage 09 approval has its original exact-payload scope. Stage 10 manual checks are pending and any future distribution uses the inventory of the build being distributed.
+
+## Stage 10 kickoff — 2026-11-30
+
+- Checkpointed approved Stage 09 at `d70a4ef`. Opened the [demo and release-readiness plan](docs/stages/10-plan.md) and linked the [manual guide](docs/stages/10-manual.md). The user requested that future feature work remain open for later stages.
+
 ## Stage 09 publisher approval and gate closure
 
 - Prashik reviewed the evidence and notices, confirmed he has the rights to publish the Stage 09 game, and approved the exact final candidate as publisher. The recorded SBOM digest matched, and a fresh inventory matched all 48 listed files. Automated checks, manual acceptance and the additional clean-VM retest are complete.

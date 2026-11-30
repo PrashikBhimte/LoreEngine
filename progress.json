@@ -1,5 +1,6 @@
 {
-  "current_stage": 9,
+  "current_stage": null,
+  "engine_version": "1.0.0",
   "stages": [
     {
       "id": 0,
@@ -140,6 +141,7 @@
       "id": 9,
       "name": "Standalone export",
       "status": "approved",
+      "checkpoint": "d70a4ef",
       "plan": "docs/stages/09-plan.md",
       "manual_guide": "docs/stages/09-manual.md",
       "manual": "pass",
@@ -164,10 +166,18 @@
     {
       "id": 10,
       "name": "Demo and release",
-      "status": "pending",
-      "automated": "not_run",
-      "review": "not_run",
-      "approval": "pending",
+      "status": "approved",
+      "plan": "docs/stages/10-plan.md",
+      "manual_guide": "docs/stages/10-manual.md",
+      "manual": "pass",
+      "manual_passed": ["M10-01", "M10-02", "M10-03", "M10-04", "M10-05", "M10-06"],
+      "automated": "pass",
+      "automated_evidence": "89 passed, 3 existing environment-dependent skips. The Last Room candidate launched from a relocated folder with restricted PATH and Ollama stopped, and its full inventory was checked.",
+      "skip_follow_up": "Windows junction and simulated Ollama HTTP tests reran with permission and both passed. Opt-in live Ollama previously passed in Stage 07 and is covered by the user's Stage 10 manual pass.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-11-30",
+      "checkpoint_subject": "Complete Stage 10 and mark LoreEngine Version 1 (1.0.0)",
       "blockers": []
     }
   ]

@@ -4,7 +4,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QPushButton, QSpinBox,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QPushButton, QSpinBox,
 )
 
 from loreengine.gameplay.room import is_room_scene
@@ -51,10 +51,11 @@ class ExportControls(QObject):
         width = QSpinBox(minimum=320, maximum=3840, value=1024)
         height = QSpinBox(minimum=240, maximum=2160, value=720)
         destination = QLineEdit(placeholderText="New output folder")
+        system_runtime = QCheckBox("Require Microsoft's x64 runtime on the target")
         choose = QPushButton("Browse…")
         choose.clicked.connect(lambda: self.choose_output(dialog, destination))
         for label, control in (("Startup", startup), ("Width", width), ("Height", height),
-                               ("Output folder", destination), ("", choose)):
+                               ("Output folder", destination), ("", choose), ("Windows runtime", system_runtime)):
             layout.addRow(label, control)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Build test export")
@@ -70,7 +71,7 @@ class ExportControls(QObject):
         if sources is None:
             return
         self.start(project.root, destination.text().strip(), startup.currentData(),
-                   width.value(), height.value(), sources)
+                   width.value(), height.value(), sources, system_vc_runtime=system_runtime.isChecked())
 
     @staticmethod
     def choose_output(dialog, destination):
@@ -79,11 +80,13 @@ class ExportControls(QObject):
         if path:
             destination.setText(path)
 
-    def start(self, root, destination, startup, width, height, sources):
+    def start(self, root, destination, startup, width, height, sources, *, system_vc_runtime=False):
         args = ["-m", "loreengine.exporter.build", str(root), str(destination),
                 "--startup", startup, "--resolution", str(width), str(height)]
         for relative, source in sources.items():
             args.extend(["--approved-source", f"{relative}={source.digest}"])
+        if system_vc_runtime:
+            args.append("--system-vc-runtime")
         self.window.projects.log(f"Building Windows test export: {destination}")
         self.process.start(sys.executable, args)
         self.sync()
