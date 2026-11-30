@@ -1,5 +1,12 @@
 # Codex evidence log
 
+## LoreEngine 1.0.0 Windows editor executable — 2026-11-30
+
+- Built the portable editor with the pinned v1 environment and its audited offline Panda3D wheel. The checkpoint includes the Windows launcher executable, launcher source, and build tool. The full local package is under `build/LoreEngine-1.0.0-Windows-x64`. [Package guide and verification](docs/stages/10-editor-package.md)
+- Verified the relocated executable opens and closes with a system-only PATH and uses its bundled Python, Qt and Panda3D. Verified the built-in editor render, first-person preview through the real v1 process, offline scene export, and native launch of the resulting game. Checked the package manifest against all 4,566 recorded files.
+- Windows x64, CPython 3.13.7, PySide6 6.8.3, Panda3D 1.10.16. `.\.venv\Scripts\python.exe -m pytest -q -rs` exited 0 with 89 passed and 3 skipped in 148.18 seconds. The junction and loopback cases passed on a permitted rerun (exit 0, 2 passed in 2.62 seconds). The opt-in live Ollama test was skipped.
+- Reviewed the packaging changes using [REVIEW.md](REVIEW.md). The build runs locally with separate Qt DLLs and bundled notices. The payload contains third-party build and runtime binaries and remains a local artifact pending separate editor redistribution review.
+
 ## LoreEngine Version 1 (1.0.0) — baseline complete
 
 - The user explicitly approved Stage 10 after all six manual tests passed and the automated skips were reviewed. All eleven original stages, 00 through 10, are approved.

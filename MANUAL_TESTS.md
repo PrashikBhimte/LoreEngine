@@ -151,3 +151,5 @@ See the [Stage 10 manual test guide](docs/stages/10-manual.md).
 
 Approval: approved by the user. Stage 10 completes the LoreEngine Version 1 baseline.
 Feedback: User confirmed all six tests passed and explicitly approved Stage 10 after reviewing the skipped-test findings.
+
+See the [v1 Windows editor package guide](docs/stages/10-editor-package.md) for the separate editor executable follow-up.

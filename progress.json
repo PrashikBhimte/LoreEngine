@@ -1,6 +1,18 @@
 {
   "current_stage": null,
   "engine_version": "1.0.0",
+  "v1_editor_package": {
+    "status": "local_verified",
+    "platform": "win_amd64",
+    "launcher": "release/v1-windows-x64/LoreEngineEditor.exe",
+    "local_payload": "build/LoreEngine-1.0.0-Windows-x64",
+    "guide": "docs/stages/10-editor-package.md",
+    "launcher_sha256": "1a4c4d2b1b442bb2e74069982867e73972746d9374f417e2eed589057577d2d5",
+    "manifest_sha256": "c144a896a6431dbabde52a8f8593ae170cde3927ec4cd0da8f75c2939eb56e74",
+    "automated": "pass",
+    "checkpoint_subject": "Package the LoreEngine 1.0.0 Windows editor",
+    "redistribution_review": "pending"
+  },
   "stages": [
     {
       "id": 0,
