@@ -65,6 +65,12 @@ class PresentationDialog(QDialog):
         self.autosave.addItem("Chapter entry", "chapter_entry")
         self.autosave.setCurrentIndex(self.autosave.findData(current.autosave))
         form.addRow("Autosave", self.autosave)
+        form = self.tab("Settings")
+        self.settings_title = QLineEdit(current.settings_title)
+        self.settings_title.setMaxLength(80)
+        self.settings_text = QPlainTextEdit(current.settings_text)
+        form.addRow("Title", self.settings_title)
+        form.addRow("Text", self.settings_text)
         self.error = QLabel()
         self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.error.setWordWrap(True)
@@ -87,6 +93,7 @@ class PresentationDialog(QDialog):
             fields[f"{screen}_art"] = art.currentData()
         try:
             value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
+                                 settings_title=self.settings_title.text(), settings_text=self.settings_text.toPlainText(),
                                  notices=tuple(line.strip() for line in self.notices.toPlainText().splitlines()
                                                if line.strip()), **fields)
             value.resources(self.project, decode_art=False)

@@ -8,7 +8,7 @@ from uuid import UUID
 from PySide6.QtCore import QMimeData, QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
@@ -17,7 +17,7 @@ from loreengine.assets.codec import decode_scene
 from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, export_prefab, import_prefab, prefab_dependencies
 from loreengine.assets.presentation import Presentation
 from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
-from loreengine.assets.settings import ProjectSettings
+from loreengine.assets.settings import BINDABLE_KEYS, PlayDefaults, ProjectSettings
 from loreengine.runtime.components import BoxMesh, Camera, MaterialOverride, ModelAsset
 from loreengine.runtime.scene import Scene, Transform
 
@@ -83,8 +83,9 @@ class ProjectControls(QObject):
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
         self.settings_action = window._action("Project Settings…", self.settings_dialog)
         self.presentation_action = window._action("Game Presentation…", self.presentation_dialog)
+        self.gameplay_action = window._action("Gameplay Defaults…", self.gameplay_defaults_dialog)
         menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action,
-                         self.presentation_action])
+                         self.presentation_action, self.gameplay_action])
         self.scenes_menu = QMenu("Scenes", menu)
         menu.addMenu(self.scenes_menu)
         self.scenes_menu.aboutToShow.connect(self.refresh_scenes)
@@ -319,6 +320,8 @@ class ProjectControls(QObject):
         height = QSpinBox(minimum=240, maximum=2160, value=current.height)
         fullscreen = QCheckBox("Start in borderless fullscreen")
         fullscreen.setChecked(current.fullscreen)
+        max_width = QSpinBox(minimum=640, maximum=3840, value=current.max_width)
+        max_height = QSpinBox(minimum=480, maximum=2160, value=current.max_height)
         error = QLabel()
         error.setWordWrap(True)
         for label, control in (
@@ -326,6 +329,7 @@ class ProjectControls(QObject):
             ("Game version", version), ("Developer", developer), ("Publisher", publisher),
             ("Description", description), ("Windowed width", width), ("Windowed height", height),
             ("Display mode", fullscreen),
+            ("Story maximum width", max_width), ("Story maximum height", max_height),
         ):
             form.addRow(label, control)
         form.addRow(error)
@@ -335,7 +339,8 @@ class ProjectControls(QObject):
             try:
                 updated = ProjectSettings(version.text(), developer.text(), publisher.text(),
                                           description.toPlainText(), width.value(), height.value(),
-                                          fullscreen.isChecked())
+                                          fullscreen.isChecked(), play=current.play,
+                                          max_width=max_width.value(), max_height=max_height.value())
                 name = project_name.text()
                 if creating:
                     apply_settings(name, updated)
@@ -349,6 +354,50 @@ class ProjectControls(QObject):
                 error.setTextFormat(Qt.TextFormat.PlainText)
                 error.setText(str(exc))
                 return
+            dialog.accept()
+
+        buttons.accepted.disconnect(dialog.accept)
+        buttons.accepted.connect(apply)
+        dialog.exec()
+
+    def gameplay_defaults_dialog(self):
+        project = self.project
+        if project is None:
+            return
+        current = project.settings.play
+        dialog, form, buttons = _dialog(self.window, "Gameplay Defaults")
+        levels, bindings = {}, {}
+        for name in ("master", "music", "effects", "sensitivity"):
+            field = QDoubleSpinBox()
+            field.setDecimals(3)
+            field.setRange(0.025 if name == "sensitivity" else 0, 1)
+            field.setSingleStep(0.025 if name == "sensitivity" else 0.05)
+            field.setValue(getattr(current, name))
+            form.addRow("Look sensitivity" if name == "sensitivity" else f"{name.capitalize()} volume", field)
+            levels[name] = field
+        for action, key in current.bindings.items():
+            field = QComboBox()
+            for option in BINDABLE_KEYS:
+                field.addItem(option.upper(), option)
+            field.setCurrentIndex(field.findData(key))
+            form.addRow(action.capitalize(), field)
+            bindings[action] = field
+        error = QLabel()
+        error.setWordWrap(True)
+        form.addRow(error)
+        form.addRow(buttons)
+
+        def apply():
+            try:
+                updated = PlayDefaults(**{name: field.value() for name, field in levels.items()},
+                                       bindings={action: field.currentData() for action, field in bindings.items()})
+            except ValueError as exc:
+                error.setText(str(exc))
+                return
+            if updated != current:
+                project.settings = replace(project.settings, play=updated)
+                self.asset_dirty = True
+                self.window.sync_controls()
             dialog.accept()
 
         buttons.accepted.disconnect(dialog.accept)
@@ -710,6 +759,7 @@ class ProjectControls(QObject):
             self.open_action.setEnabled(False)
         self.settings_action.setEnabled(enabled and self.project is not None)
         self.presentation_action.setEnabled(enabled and self.project is not None)
+        self.gameplay_action.setEnabled(enabled and self.project is not None)
         self.scenes_menu.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.import_button.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.music_import.setEnabled(self.import_button.isEnabled())

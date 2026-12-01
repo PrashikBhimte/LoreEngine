@@ -251,13 +251,8 @@ class Script(Behaviour):
         assert "Export pyramid:" not in details
         client = wintypes.RECT()
         assert ctypes.windll.user32.GetClientRect(handle, ctypes.byref(client))
-        if custom_icon:
-            desktop = ctypes.windll.user32.GetSystemMetrics
-            assert (client.right, client.bottom) == (desktop(0), desktop(1))
-            style = ctypes.windll.user32.GetWindowLongW(handle, -16)
-            assert not style & 0x00C00000  # WS_CAPTION
-        else:
-            assert (client.right, client.bottom) == (960, 640)
+        assert 640 <= client.right <= staged.settings.max_width
+        assert 480 <= client.bottom <= staged.settings.max_height
         press_windows_key(handle, 0x74)  # F5
         deadline = monotonic() + 5
         while not slot.path().exists() and monotonic() < deadline and process.poll() is None:

@@ -1,5 +1,19 @@
 # Codex evidence log
 
+## Stage 17 approval and Stage 18 deferral — 2026-12-01
+
+The user confirmed all Stage 17 manual checks including the interaction prompt fix and authorized the checkpoint. The checkpoint uses the existing automated evidence. Stage 18 is deferred at user request. Its plan covers demo integration, compatibility and performance checks, and Windows release verification. Release verification remains pending.
+
+## Stage 17 interaction prompt follow-up — 2026-12-01
+
+The user reported that the new interaction binding worked but the HUD still showed E. The context prompt and controls help now use the active bindings, with names for mouse buttons. The focused native test `tests/integration/test_stage17.py::test_stage17_native_display_and_live_controls` exited 0 with **1 passed in 3.01 seconds**. It verified that the brass key prompt shows R after remapping and that only R picks up the key.
+
+## Stage 17 manual handoff — 2026-12-01
+
+- Implemented the native Settings screen, per-player preferences, capped fullscreen selection and timed rollback, live gains and control remapping, editor defaults, and an authored Settings title and text.
+- On Windows 11 x64 build 26300, `.\.venv\Scripts\python.exe -m pytest -q --tb=short --basetemp $check tests/integration/test_stage17.py` exited 0 with **3 passed in 6.39 seconds**. The three checks covered native fullscreen and windowed mode rollback, live audio and controls, preference persistence and conflicts, and authoring data carried into the staged export. The frozen EXE and alternate display drivers remain part of manual acceptance.
+- Reviewed the Stage 17 diff, including the display fallback, data separation, menu keyboard access and dependency footprint. No new dependencies. [Stage 17 manual guide](docs/stages/17-manual.md)
+
 ## Stage 16 approval — 2026-12-01
 
 The user confirmed M16-01 through M16-03 passed, approved Stage 16 and authorized the Git checkpoint. Used the recorded Stage 16 automated evidence.

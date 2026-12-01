@@ -1,7 +1,35 @@
 """Validated Windows startup defaults and game metadata."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
+from string import ascii_lowercase
+
+
+CONTROL_DEFAULTS = dict(forward="w", backward="s", left="a", right="d", interact="e", flashlight="f")
+BINDABLE_KEYS = (*ascii_lowercase, "mouse1", "mouse2", "mouse3")
+
+
+@dataclass(frozen=True, slots=True)
+class PlayDefaults:
+    master: float = 1.0
+    music: float = 1.0
+    effects: float = 1.0
+    sensitivity: float = 0.15
+    bindings: dict = field(default_factory=lambda: dict(CONTROL_DEFAULTS))
+
+    def __post_init__(self):
+        for bus in ("master", "music", "effects"):
+            gain = getattr(self, bus)
+            if type(gain) not in (int, float) or not 0 <= gain <= 1:
+                raise ValueError(f"{bus.capitalize()} volume must be between 0 and 1.")
+        if type(self.sensitivity) not in (int, float) or not 0.025 <= self.sensitivity <= 1:
+            raise ValueError("Look sensitivity must be between 0.025 and 1.")
+        if not isinstance(self.bindings, dict) or self.bindings.keys() != CONTROL_DEFAULTS.keys():
+            raise ValueError("Every gameplay action needs a binding.")
+        keys = tuple(self.bindings.values())
+        if any(key not in BINDABLE_KEYS for key in keys) or len(set(keys)) != len(keys):
+            raise ValueError("Use a different letter or mouse button for each gameplay action.")
+        object.__setattr__(self, "bindings", dict(self.bindings))
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,8 +41,18 @@ class ProjectSettings:
     width: int = 1024
     height: int = 720
     fullscreen: bool = False
+    play: PlayDefaults = field(default_factory=PlayDefaults)
+    max_width: int = 3840
+    max_height: int = 2160
 
     def __post_init__(self):
+        if isinstance(self.play, dict):
+            try:
+                object.__setattr__(self, "play", PlayDefaults(**self.play))
+            except TypeError as exc:
+                raise ValueError("Malformed gameplay defaults.") from exc
+        if not isinstance(self.play, PlayDefaults):
+            raise ValueError("Malformed gameplay defaults.")
         if (not isinstance(self.version, str) or len(self.version) > 64
                 or not re.fullmatch(
                     r"[0-9]+(?:\.[0-9]+){1,3}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?"
@@ -33,6 +71,9 @@ class ProjectSettings:
             raise ValueError("Startup size must fit within 320×240 through 3840×2160.")
         if type(self.fullscreen) is not bool:
             raise ValueError("Fullscreen must be a boolean.")
+        if (type(self.max_width) is not int or not 640 <= self.max_width <= 3840
+                or type(self.max_height) is not int or not 480 <= self.max_height <= 2160):
+            raise ValueError("Maximum resolution must fit within 640×480 through 3840×2160.")
 
     @property
     def resolution(self):

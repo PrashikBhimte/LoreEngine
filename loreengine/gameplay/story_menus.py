@@ -13,6 +13,7 @@ from loreengine.narrative.storage import IncompatibleSave, LOAD_SLOTS, MANUAL_SL
 from loreengine.narrative.story import Story
 
 from .menu import NativeMenu
+from .preferences import PlayerPreferences, SettingsMenu
 from .story_mode import load_slot, validate_room
 
 
@@ -57,6 +58,7 @@ class StoryMenus:
 
     def start(self, data):
         self.data = data
+        self.init_settings()
         if self.presentation.opening_enabled:
             self.show(self.presentation.opening_title or data.project.name, self.presentation.opening_text,
                       [("Continue", self.main)], screen="opening")
@@ -70,6 +72,11 @@ class StoryMenus:
         art = self.data.images.get(screen) if self.data is not None and not paused else None
         self.ui.show(title, body, actions, art=art, over_scene=paused, focus=focus)
 
+    def init_settings(self):
+        defaults = self.data.project.settings
+        self.settings = SettingsMenu(self, PlayerPreferences(self.data.slot.directory, defaults.play), defaults)
+        self.settings.apply()
+
     def main(self):
         self.game.enter_main_menu()
         project, presentation = self.data.project, self.presentation
@@ -77,7 +84,8 @@ class StoryMenus:
         body = "\n".join(line for line in (presentation.menu_text, f"Version {project.settings.version}") if line)
         self.show(title, body, [
             ("New Game", self.new_game), ("Load", self.load_screen), ("About", self.about),
-            ("Credits", self.credits), ("Licenses", self.licenses), ("Quit", self.game.runtime.request_stop),
+            ("Credits", self.credits), ("Licenses", self.licenses), ("Settings", self.settings.home),
+            ("Quit", self.game.runtime.request_stop),
         ])
         LOG.info("Opened main menu")
 
@@ -137,7 +145,7 @@ class StoryMenus:
         self.game.hud.root.hide()
         self.show("Paused", message, [
             ("Resume", self.resume), ("Save", self.save_screen), ("Load", self.load_screen),
-            ("Return to Main Menu", self.main), ("Quit", self.game.runtime.request_stop),
+            ("Settings", self.settings.home), ("Return to Main Menu", self.main), ("Quit", self.game.runtime.request_stop),
         ], back=self.resume)
 
     def resume(self):

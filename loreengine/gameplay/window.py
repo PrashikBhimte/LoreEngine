@@ -4,6 +4,7 @@ from direct.gui.DirectGui import DirectFrame, OnscreenText
 from direct.showbase.DirectObject import DirectObject
 from panda3d.core import TextNode, WindowProperties
 
+from loreengine.assets.settings import PlayDefaults
 
 PROMPTS = {"key": "Pick up brass key", "door": "Use exit door", "note": "Read note", "switch": "Flip light switch"}
 NOTE_TEXT = "Maintenance log\n\nThe brass key is on the west pedestal.\nThe switch beside the exit controls the room light."
@@ -11,6 +12,8 @@ COLORS = {"light": (0.92, 0.95, 0.93, 1), "accent": (0.98, 0.78, 0.42, 1)}
 
 
 class GameWindow:
+    help_suffix = ""
+
     def __init__(self, game):
         self.game = game
         self.runtime = game.runtime
@@ -23,16 +26,13 @@ class GameWindow:
         self.inventory = self._text("", (0, 0.88), 0.052)
         self.prompt = self._text("", (0, -0.62), 0.051, "accent")
         self.message = self._text("", (0, -0.76), 0.048)
-        self.help = self._text("WASD Walk   E Interact   F Flashlight   Esc Pause", (0, -0.91), 0.039)
+        self.help = self._text("", (0, -0.91), 0.039)
         self.modal = DirectFrame(parent=self.root, frameSize=(-0.92, 0.92, -0.52, 0.52),
                                  frameColor=(0.07, 0.11, 0.13, 0.96))
         self.modal_title = self._text("", (0, 0.35), 0.075, "accent", parent=self.modal)
         self.modal_text = self._text("", (0, 0.12), 0.056, parent=self.modal)
-        for key in "wasd":
-            self.events.accept(key, self._press, [key])
-            self.events.accept(f"{key}-up", self.runtime.input.release, [key])
-        self.events.accept("e", self._use)
-        self.events.accept("f", self._flash)
+        self.bindings = {}
+        self.configure_controls(PlayDefaults())
         self.events.accept("escape", self._escape)
         self.events.accept("q", self._quit_paused)
         self.events.accept("window-event", self._focus)
@@ -41,6 +41,29 @@ class GameWindow:
 
     def _escape(self):
         self.game.escape()
+
+    def configure_controls(self, settings):
+        for key in self.bindings.values():
+            self.events.ignore(key)
+            self.events.ignore(f"{key}-up")
+        self.runtime.input.clear()
+        self.bindings = dict(settings.bindings)
+        self.sensitivity = settings.sensitivity
+        movement = "/".join(self.binding_label(action) for action in ("forward", "left", "backward", "right"))
+        self.help.setText(f"{movement} Walk   {self.binding_label('interact')} Interact   "
+                          f"{self.binding_label('flashlight')} Light   Esc Pause{self.help_suffix}")
+        special = {"interact": self._use, "flashlight": self._flash}
+        self.runtime.input.bindings = {key: action for action, key in self.bindings.items() if action not in special}
+        for action, key in self.bindings.items():
+            if action in special:
+                self.events.accept(key, special[action])
+            else:
+                self.events.accept(key, self._press, [key])
+                self.events.accept(f"{key}-up", self.runtime.input.release, [key])
+
+    def binding_label(self, action):
+        key = self.bindings[action]
+        return {"mouse1": "Left Mouse", "mouse2": "Middle Mouse", "mouse3": "Right Mouse"}.get(key, key.upper())
 
     def _text(self, text, pos, scale, color="light", parent=None):
         return OnscreenText(
@@ -97,7 +120,8 @@ class GameWindow:
             x, y = self.window.getXSize() // 2, self.window.getYSize() // 2
             centered = self.window.movePointer(0, x, y)
             if centered and pointer.getInWindow():
-                game.look(game.yaw - (pointer.getX() - x) * 0.15, game.pitch - (pointer.getY() - y) * 0.15)
+                game.look(game.yaw - (pointer.getX() - x) * self.sensitivity,
+                          game.pitch - (pointer.getY() - y) * self.sensitivity)
         if not self.blocked():
             game.update(seconds)
         self.refresh()
@@ -122,7 +146,7 @@ class GameWindow:
         self._show_text(self.inventory, "Inventory | Brass key" if "brass" in game.inventory else "Find the brass key")
         target = game.target() if not modal else None
         prompt = "" if target == "door" and game.door_open else PROMPTS.get(target, "")
-        self._show_text(self.prompt, f"[E]  {prompt}" if prompt else "")
+        self._show_text(self.prompt, f"[{self.binding_label('interact')}]  {prompt}" if prompt else "")
         self._show_text(self.message, game.message if game.message_time and not modal else "")
 
     def close(self):

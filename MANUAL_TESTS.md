@@ -218,11 +218,13 @@ Approval (2026-12-01): "all the test are passed, from the stage 16, i approve th
 
 ## Stage 17 — In-game display, audio and controls
 
-See the [draft Stage 17 manual guide](docs/stages/17-manual.md).
+See the [Stage 17 manual guide](docs/stages/17-manual.md).
 
-- [ ] M17-01 — Fullscreen and resolution recovery.
-- [ ] M17-02 — Audio and input controls.
-- [ ] M17-03 — Author and export settings defaults.
+- [x] M17-01 — Fullscreen and resolution recovery. | Actual: pass | Evidence: user confirmed.
+- [x] M17-02 — Audio and input controls. | Actual: pass | Evidence: user confirmed after the interaction prompt fix.
+- [x] M17-03 — Author and export settings defaults. | Actual: pass | Evidence: user confirmed.
+
+Approval (2026-12-01): "i approve the stage 17, make git checkpoint"
 
 ## Stage 18 — V2 demo and Windows release verification
 

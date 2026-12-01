@@ -46,6 +46,8 @@ def load_slot(slot, *, checkpoint=False, authored=False, slot_id=None):
 
 
 class StoryWindow(GameWindow):
+    help_suffix = "   F5 Save   F9 Load   F8 Checkpoint"
+
     def __init__(self, game, story, slot, *, debug=False, managed=False, authored=False,
                  chapter_autosave=False, menus=None):
         self.story, self.slot = story, slot
@@ -68,7 +70,6 @@ class StoryWindow(GameWindow):
         self.objective_label = self._text("", (0, 0.69), 0.048)
         self.subtitle = self._text("", (0, -0.48), 0.048)
         self.save_status = self._text("", (0, 0.57), 0.038)
-        self.help.setText("WASD Walk   E Interact   F Light   Esc Pause   F5 Save   F9 Load   F8 Checkpoint")
         for number in range(1, 10):
             self.events.accept(str(number), self.choose, [number - 1])
         self.events.accept("f5", self.quick_save)

@@ -209,6 +209,8 @@ class LoadingGame:
             self.runtime.request_stop()
 
     def update(self, seconds):
+        if self.menus is not None and self.menus.data is not None:
+            self.menus.settings.display.tick()
         if self.failed:
             return
         if self.overlay.isHidden():
@@ -236,6 +238,7 @@ class LoadingGame:
                     self.overlay.hide()
                     if self.source.resume:
                         self.menus.data = prepared
+                        self.menus.init_settings()
                         self.begin()
                     else:
                         self.menus.start(prepared)
@@ -299,6 +302,8 @@ class LoadingGame:
             self.hud = StoryWindow(self.session, data.story, data.slot, debug=self.debug, managed=True,
                                    authored=data.project is not None, menus=self.menus,
                                    chapter_autosave=chapter_autosave)
+            if self.menus is not None:
+                self.menus.settings.apply()
             if data.checkpoint:
                 self.hud.record_chapter_entry()
         elif self.session is not None:
@@ -314,6 +319,8 @@ class LoadingGame:
         self.release_scene()
         self.runtime.set_frame_driver(None)
         if self.menus is not None:
+            if self.menus.data is not None:
+                self.menus.settings.capture.ignoreAll()
             self.menus.ui.destroy()
         for widget in (self.title, self.copy, self.status, self.controls, self.loading_panel, self.overlay):
             widget.destroy()
