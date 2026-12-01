@@ -246,7 +246,9 @@ Approval (2026-12-01): "the stage 19 is approved, make git commit"
 
 See the [Stage 20 manual guide](docs/stages/20-manual.md).
 
-- [ ] M20-01 — Responsive layouts and reusable widgets.
+- [x] M20-01 — Responsive layouts and reusable widgets. | Actual: pass | Evidence: user confirmed all checks passed.
+
+Approval (2026-12-01): "all test are passed, stage is approved, make git checkpoint"
 
 ## Stage 21 — Authored settings, pause, loading and saves
 

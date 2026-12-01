@@ -1,5 +1,15 @@
 # Codex evidence log
 
+## Stage 20 approval — 2026-12-01
+
+The user confirmed all Stage 20 manual checks passed and authorized the checkpoint. Used the existing automated evidence.
+
+## Stage 20 manual handoff — 2026-12-01
+
+- Implemented responsive anchors, nested containers, padding, per-screen appearance styles, ordered fallback fonts, image widgets, and aspect presets. Added native sliders, dropdowns, toggles, key capture, progress bars, and scrollable text and lists. Widget channels currently use screen-local values. Stage 21 binds live settings and save data.
+- `tests/integration/test_stage20.py` exited 0 on Windows with **2 passed in 3.81 seconds**. The editor check covered nested geometry, a shared style, aspect previews, round-trip persistence, and invalid parent rejection. The native check used a real font, exercised controls and scroll clipping paths, and checked retained values, focus, and scroll position after resize. Earlier focused attempts exposed precision drift and incorrect Panda3D glyph lookup, which were corrected. Verified the fixture command separately.
+- Reviewed Stage 20 layout compatibility, invalid references, input focus, asset validation and native cleanup. No new dependencies. Physical mouse interaction, visual layout, and fallback selection on project fonts remain in the [manual guide](docs/stages/20-manual.md).
+
 ## Stage 19 approval — 2026-12-01
 
 The user confirmed the Stage 19 manual check and the Project Catalog follow-up, approved Stage 19, and authorized the Git checkpoint. The checkpoint uses the existing automated evidence.

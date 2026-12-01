@@ -4,14 +4,14 @@ from dataclasses import replace
 from uuid import uuid4
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGraphicsItem,
-    QGraphicsRectItem, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel,
-    QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGraphicsItem,
+    QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel,
+    QInputDialog, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from loreengine.assets.screen_layout import ACTIONS, ScreenLayout, Widget
+from loreengine.assets.screen_layout import ACTIONS, ANCHORS, WIDGETS, ScreenLayout, Widget, WidgetStyle
 
 
 WIDTH, HEIGHT = 480, 300
@@ -35,39 +35,58 @@ def pick_color(parent, current):
 
 
 class CanvasItem(QGraphicsRectItem):
-    def __init__(self, data, preview, layer):
-        super().__init__(0, 0, data.width * WIDTH, data.height * HEIGHT)
+    def __init__(self, data, styled, rect, canvas_width, preview, layer, editable, image=None):
+        x, y, width, height = rect
+        super().__init__(0, 0, width * canvas_width, height * HEIGHT)
         self.data = data
-        self.setBrush(QBrush(QColor.fromRgbF(*data.fill) if data.kind == "button" else QColor("transparent")))
+        self.editable = editable
+        self.canvas_width = canvas_width
+        self.setBrush(QBrush(QColor.fromRgbF(*styled.fill) if data.kind in WIDGETS[3:] else QColor("transparent")))
         self.setPen(QPen(QColor("#778895")))
         self.setZValue(layer)
-        self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsMovable | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+        self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
                       | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges)
-        self.setPos(data.x * WIDTH, data.y * HEIGHT)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, editable)
+        self.setPos(x * canvas_width, y * HEIGHT)
+        if image is not None and not image.isNull():
+            pixmap = image.scaled(max(1, round(self.rect().width())), max(1, round(self.rect().height())),
+                                  Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            artwork = QGraphicsPixmapItem(pixmap, self)
+            artwork.setPos((self.rect().width() - pixmap.width()) / 2,
+                           (self.rect().height() - pixmap.height()) / 2)
+            return
         label = QGraphicsSimpleTextItem((data.text or preview or data.kind).split("\n")[0], self)
         font = QFont()
-        font.setPixelSize(max(1, round(data.size * HEIGHT)))
+        font.setPixelSize(max(1, round(styled.size * HEIGHT)))
         label.setFont(font)
-        label.setBrush(QBrush(QColor.fromRgbF(*data.ink)))
+        label.setBrush(QBrush(QColor.fromRgbF(*styled.ink)))
         label.setPos((self.rect().width() - label.boundingRect().width()) / 2,
                      (self.rect().height() - label.boundingRect().height()) / 2)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape)
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange:
-            value.setX(max(0, min(WIDTH - self.rect().width(), value.x())))
+            value.setX(max(0, min(self.canvas_width - self.rect().width(), value.x())))
             value.setY(max(0, min(HEIGHT - self.rect().height(), value.y())))
         return super().itemChange(change, value)
 
     def value(self):
-        return replace(self.data, x=self.x() / WIDTH, y=self.y() / HEIGHT)
+        if not self.editable:
+            return self.data
+        if abs(self.x() - self.data.x * self.canvas_width) < 1e-8 and abs(self.y() - self.data.y * HEIGHT) < 1e-8:
+            return self.data
+        return replace(self.data, x=self.x() / self.canvas_width, y=self.y() / HEIGHT)
 
 
 class ScreenLayoutEditor(QWidget):
     def __init__(self, screen, project, current, preview, parent=None):
         super().__init__(parent)
         self.screen, self.preview = screen, preview
+        self.project = project
         self.current = current
+        self.styles = dict(current.styles) if current else {}
+        self.fallback_fonts = current.fallback_fonts if current else ()
+        self.images = {}
         self.background = current.background if current else starter(screen).background
         self.items = []
         self.scene = QGraphicsScene(0, 0, WIDTH, HEIGHT, self)
@@ -94,15 +113,39 @@ class ScreenLayoutEditor(QWidget):
         layout.addWidget(self.use)
         layout.addWidget(self.view, alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.font)
+        self.responsive = QCheckBox("Use responsive canvas and anchors")
+        self.responsive.setChecked(current.responsive if current else False)
+        self.aspect = QComboBox()
+        for label, ratio in (("Editing canvas", WIDTH / HEIGHT), ("4:3 preview", 4 / 3),
+                             ("16:9 preview", 16 / 9), ("21:9 preview", 21 / 9)):
+            self.aspect.addItem(label, ratio)
+        options = QHBoxLayout()
+        options.addWidget(self.responsive)
+        options.addWidget(self.aspect)
+        layout.addLayout(options)
+        self.aspect.currentIndexChanged.connect(self.redraw)
+        self.responsive.toggled.connect(self.redraw)
         self.controls = QHBoxLayout()
         layout.addLayout(self.controls)
-        for label, callback in (("Add Label", lambda: self.add("label")), ("Add Button", lambda: self.add("button")),
+        self.kind = QComboBox()
+        for kind in WIDGETS[2:]:
+            self.kind.addItem(kind.replace("_", " ").title(), kind)
+        self.controls.addWidget(self.kind)
+        for label, callback in (("Add", lambda: self.add(self.kind.currentData())),
                                 ("Edit", self.edit), ("Remove", self.remove),
                                 ("Earlier", lambda: self.move(-1)), ("Later", lambda: self.move(1)),
                                 ("Background", self.change_background)):
             button = QPushButton(label)
             button.clicked.connect(callback)
             self.controls.addWidget(button)
+        styling = QHBoxLayout()
+        layout.addLayout(styling)
+        self.style_button = QPushButton("Save Selected Appearance as Style…")
+        self.font_button = QPushButton("Fallback Fonts…")
+        self.style_button.clicked.connect(self.save_style)
+        self.font_button.clicked.connect(self.edit_fallbacks)
+        styling.addWidget(self.style_button)
+        styling.addWidget(self.font_button)
         self.refresh_mode()
         if current:
             self.render(current.widgets)
@@ -112,6 +155,8 @@ class ScreenLayoutEditor(QWidget):
         self.use.setVisible(not enabled)
         self.view.setVisible(enabled)
         self.font.setVisible(enabled)
+        for widget in (self.responsive, self.aspect, self.style_button, self.font_button):
+            widget.setVisible(enabled)
         for index in range(self.controls.count()):
             self.controls.itemAt(index).widget().setVisible(enabled)
         self.status.setText("Drag widgets. Earlier and Later change layer and keyboard order."
@@ -123,12 +168,26 @@ class ScreenLayoutEditor(QWidget):
         self.refresh_mode()
 
     def render(self, widgets, selected=None):
+        layout = self.make_layout(widgets)
+        aspect = self.aspect.currentData()
+        width = HEIGHT * aspect
+        resolved = layout.resolve(aspect)
         self.scene.clear()
+        self.scene.setSceneRect(0, 0, width, HEIGHT)
+        self.view.fitInView(self.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
         self.scene.setBackgroundBrush(QBrush(QColor.fromRgbF(*self.background)))
         self.items = []
         preview = self.preview()
-        for layer, data in enumerate(widgets):
-            item = CanvasItem(data, preview.get(data.kind, ""), layer)
+        for layer, (data, (styled, rect)) in enumerate(zip(layout.widgets, resolved)):
+            editable = self.aspect.currentIndex() == 0 and data.parent is None and (
+                not layout.responsive or data.anchor == "proportional")
+            if data.image is not None and data.image not in self.images:
+                try:
+                    self.images[data.image] = QPixmap(str(self.project.path(data.image, "texture")))
+                except (OSError, ValueError):
+                    self.images[data.image] = None
+            item = CanvasItem(data, styled, rect, width, preview.get(data.kind, ""), layer, editable,
+                              self.images.get(data.image))
             self.scene.addItem(item)
             self.items.append(item)
             if data.id == selected:
@@ -137,7 +196,52 @@ class ScreenLayoutEditor(QWidget):
     def value(self):
         if self.current is None:
             return None
-        return ScreenLayout([item.value() for item in self.items], self.font.currentData(), self.background)
+        return self.make_layout([item.value() for item in self.items])
+
+    def make_layout(self, widgets):
+        return ScreenLayout(widgets, self.font.currentData(), self.background, tuple(self.styles.items()),
+                            self.fallback_fonts, self.responsive.isChecked())
+
+    def redraw(self):
+        if self.current is not None:
+            self.render([item.value() for item in self.items])
+
+    def save_style(self):
+        row = self.selected()
+        if row is None:
+            return
+        item = self.items[row].value()
+        name, accepted = QInputDialog.getText(self, "Save Widget Style", "Style name")
+        if accepted and name.strip() and len(name.strip()) <= 80 and (name in self.styles or len(self.styles) < 32):
+            self.styles[name.strip()] = WidgetStyle(item.ink, item.fill, item.focus, item.size)
+            items = [widget.value() for widget in self.items]
+            items[row] = replace(item, style=name.strip())
+            self.render(items, item.id)
+
+    def edit_fallbacks(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Fallback Fonts")
+        form = QFormLayout(dialog)
+        boxes = []
+        for index in range(4):
+            box = QComboBox()
+            box.addItem("None", None)
+            for entry in self.project.assets.values():
+                if entry.kind == "font":
+                    box.addItem(entry.name, str(entry.id))
+            if index < len(self.fallback_fonts):
+                existing = str(self.fallback_fonts[index])
+                if box.findData(existing) < 0:
+                    box.addItem("Missing font", existing)
+                box.setCurrentIndex(box.findData(existing))
+            form.addRow(f"Fallback {index + 1}", box)
+            boxes.append(box)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        form.addRow(buttons)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.fallback_fonts = tuple(dict.fromkeys(box.currentData() for box in boxes if box.currentData()))
 
     def selected(self):
         selection = self.scene.selectedItems()
@@ -151,8 +255,13 @@ class ScreenLayoutEditor(QWidget):
         items = list(self.value().widgets)
         if len(items) >= 100:
             return
-        item = Widget(uuid4(), kind, "New widget", 0.1, 0.1, 0.35, 0.08, 0.028,
-                      "continue" if kind == "button" else "")
+        image = next((record.id for record in self.project.assets.values() if record.kind == "texture"), None)
+        if kind == "image" and image is None:
+            QMessageBox.information(self, "Image Widget", "Import a PNG or JPEG first.")
+            return
+        item = Widget(uuid4(), kind, kind.replace("_", " ").title(), 0.1, 0.1, 0.35, 0.12, 0.028,
+                      "continue" if kind == "button" else "", image=image if kind == "image" else None,
+                      options=("First option", "Second option") if kind in ("dropdown", "list") else ())
         self.render([*items, item], item.id)
         self.edit()
 
@@ -160,6 +269,9 @@ class ScreenLayoutEditor(QWidget):
         row = self.selected()
         if row is not None:
             items = list(self.value().widgets)
+            if any(item.parent == items[row].id for item in items):
+                QMessageBox.information(self, "Remove Container", "Reparent or remove its children first.")
+                return
             del items[row]
             self.render(items)
 
@@ -179,7 +291,14 @@ class ScreenLayoutEditor(QWidget):
         item = items[row]
         dialog = QDialog(self)
         dialog.setWindowTitle("Widget Properties")
-        form = QFormLayout(dialog)
+        dialog.resize(460, 580)
+        outer = QVBoxLayout(dialog)
+        scroller = QScrollArea()
+        scroller.setWidgetResizable(True)
+        content = QWidget()
+        form = QFormLayout(content)
+        scroller.setWidget(content)
+        outer.addWidget(scroller)
         copy = QPlainTextEdit(item.text)
         form.addRow("Text", copy)
         action = QComboBox()
@@ -188,15 +307,68 @@ class ScreenLayoutEditor(QWidget):
                 action.addItem(label, key)
             action.setCurrentIndex(action.findData(item.action))
             form.addRow("Action", action)
+        parent = QComboBox()
+        parent.addItem("Screen", None)
+        for container in items:
+            if container.kind == "container" and container.id != item.id:
+                parent.addItem(container.text or "Container", str(container.id))
+        if item.parent is not None:
+            parent.setCurrentIndex(parent.findData(str(item.parent)))
+        form.addRow("Parent container", parent)
+        anchor = QComboBox()
+        anchor.addItems(ANCHORS)
+        anchor.setCurrentText(item.anchor)
+        form.addRow("Horizontal anchor", anchor)
+        style = QComboBox()
+        style.addItem("Custom appearance", "")
+        for name in self.styles:
+            style.addItem(name, name)
+        style.setCurrentIndex(style.findData(item.style))
+        form.addRow("Appearance style", style)
+        flow = QComboBox()
+        flow.addItems(("free", "row", "column"))
+        flow.setCurrentText(item.flow)
+        image = QComboBox()
+        for entry in self.project.assets.values():
+            if entry.kind == "texture":
+                image.addItem(entry.name, str(entry.id))
+        if item.image:
+            index = image.findData(str(item.image))
+            if index < 0:
+                image.addItem("Missing image", str(item.image))
+                index = image.count() - 1
+            image.setCurrentIndex(index)
+        if item.kind == "image":
+            form.addRow("Texture asset", image)
+        if item.kind == "container":
+            form.addRow("Child layout", flow)
+        channel = QLineEdit(item.channel)
+        channel.setPlaceholderText("Optional shared screen value")
+        options = QPlainTextEdit("\n".join(item.options))
+        options.setPlaceholderText("One option or row per line")
+        if item.kind in ("slider", "progress", "dropdown", "toggle", "key_capture"):
+            form.addRow("Value channel", channel)
+        if item.kind in ("dropdown", "list"):
+            form.addRow("Options or rows", options)
         fields = {}
-        for name in ("x", "y", "width", "height", "size"):
+        names = ["x", "y", "width", "height", "size"]
+        if item.kind == "container":
+            names.append("padding")
+        if item.kind in ("slider", "progress", "toggle", "dropdown"):
+            names.append("value")
+        for name in names:
             field = QDoubleSpinBox(decimals=3, minimum=0 if name in ("x", "y") else 0.001, maximum=1,
                                   singleStep=0.01, value=getattr(item, name))
+            if name in ("padding", "value"):
+                field.setMinimum(0)
+                field.setValue(getattr(item, name))
+            if name == "padding":
+                field.setMaximum(0.49)
             fields[name] = field
             form.addRow({"size": "Text size", "x": "X", "y": "Y"}.get(name, name.capitalize()), field)
         colors = {}
         for field, label in (("ink", "Text color"), ("fill", "Button color"), ("focus", "Focus color")):
-            if field != "ink" and item.kind != "button":
+            if field != "ink" and item.kind not in WIDGETS[3:]:
                 continue
             colors[field] = getattr(item, field)
             control = QPushButton("Choose…")
@@ -204,17 +376,25 @@ class ScreenLayoutEditor(QWidget):
             form.addRow(label, control)
         error = QLabel()
         error.setWordWrap(True)
-        form.addRow(error)
+        outer.addWidget(error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        form.addRow(buttons)
+        outer.addWidget(buttons)
 
         def apply():
             try:
-                items[row] = replace(item, text=copy.toPlainText(), action=action.currentData() or "",
-                                     **{name: field.value() for name, field in fields.items()}, **colors)
+                candidate = replace(item, text=copy.toPlainText(), action=action.currentData() or "",
+                                    parent=parent.currentData(), anchor=anchor.currentText(), style=style.currentData(),
+                                    flow=flow.currentText(), image=image.currentData() if item.kind == "image" else None,
+                                    channel=channel.text().strip(),
+                                    options=tuple(line.strip() for line in options.toPlainText().splitlines() if line.strip()),
+                                    **{name: field.value() for name, field in fields.items()}, **colors)
+                updated = [*items]
+                updated[row] = candidate
+                self.make_layout(updated)
             except ValueError as exc:
                 error.setText(str(exc))
                 return
+            items[row] = candidate
             dialog.accept()
 
         buttons.accepted.connect(apply)

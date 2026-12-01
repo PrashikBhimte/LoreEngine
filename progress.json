@@ -337,11 +337,17 @@
     {
       "id": 20,
       "name": "Responsive layouts and reusable widgets",
-      "status": "pending",
+      "status": "approved",
       "plan": "docs/stages/20.md",
       "manual_guide": "docs/stages/20-manual.md",
-      "automated": "not_run",
-      "approval": "pending",
+      "automated": "pass",
+      "automated_evidence": "Two focused Windows checks passed in 3.81 seconds, exit 0. Covered editor geometry and layout persistence plus native widgets, font loading and resize state.",
+      "review": "complete",
+      "manual": "pass",
+      "manual_passed": ["M20-01"],
+      "approval": "approved",
+      "approval_date": "2026-12-01",
+      "checkpoint_subject": "Complete Stage 20 responsive layouts and widgets",
       "blockers": []
     },
     {

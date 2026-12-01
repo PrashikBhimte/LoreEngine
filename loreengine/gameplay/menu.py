@@ -6,6 +6,7 @@ from direct.showbase.DirectObject import DirectObject
 from panda3d.core import CardMaker, TextNode, Texture
 
 from .window import COLORS
+from .widgets import ScreenWidgets
 
 
 BACKGROUND = (0.055, 0.085, 0.105, 1)
@@ -54,6 +55,9 @@ class NativeMenu:
         self.events = DirectObject()
         self.buttons, self.actions = [], []
         self.button_colors = []
+        self.widgets = ScreenWidgets(self)
+        self.authored = None
+        self.aspect = 0
         self.scroller = None
         self.focus = 0
         self.root.hide()
@@ -62,8 +66,13 @@ class NativeMenu:
     def visible(self):
         return not self.root.isHidden()
 
-    def show(self, title, body, actions, *, art=None, over_scene=False, focus=0, layout=None, font=None):
+    def show(self, title, body, actions, *, art=None, over_scene=False, focus=0, layout=None, fonts=(), images=None,
+             preserve_values=False):
         self.clear_page()
+        if not preserve_values:
+            self.widgets.values.clear()
+        self.authored = (title, body, dict(actions), art, over_scene, layout, fonts, images or {}) if layout else None
+        self.aspect = self.window.getXSize() / max(1, self.window.getYSize())
         self.page = DirectFrame(parent=self.panel, frameColor=(0, 0, 0, 0))
         if over_scene:
             self.background.hide()
@@ -74,7 +83,7 @@ class NativeMenu:
         self.background["frameColor"] = layout.background if layout else BACKGROUND
         self.panel["frameColor"] = (0, 0, 0, 0) if layout else PANEL
         if layout:
-            self.build_layout(layout, title, body, dict(actions), font)
+            self.widgets.build(layout, title, body, self.authored[2], fonts, images or {}, self.aspect)
         else:
             self.build_default(title, body, actions)
         self.root.show()
@@ -103,30 +112,6 @@ class NativeMenu:
             self.buttons.append(button)
             self.button_colors.append((BUTTON, FOCUS))
 
-    def build_layout(self, layout, title, body, actions, font):
-        content = {"title": title, "body": body}
-        typeface = {"font": font} if font is not None else {}
-        button_face = {"text_font": font} if font is not None else {}
-        for layer, item in enumerate(layout.widgets):
-            width, height, size = 2 * item.width, 2 * item.height, 2 * item.size
-            x, z = 2 * item.x - 1 + width / 2, 1 - 2 * item.y - height / 2
-            if item.kind != "button":
-                OnscreenText(parent=self.page, text=item.text or content.get(item.kind, ""), pos=(x, z),
-                             scale=size, wordwrap=width / size, fg=item.ink, sort=layer, **typeface)
-                continue
-            index = len(self.buttons)
-            self.actions.append(actions[item.action])
-            button = DirectButton(
-                parent=self.page, pos=(x, 0, z), text=item.text, text_fg=item.ink, text_scale=size,
-                text_pos=(0, -size / 3), text_wordwrap=width / size,
-                frameSize=(-width / 2, width / 2, -height / 2, height / 2),
-                frameColor=item.fill, relief=DGG.FLAT, sortOrder=layer, pressEffect=False,
-                clickSound=None, rolloverSound=None, command=self.activate, extraArgs=[index], **button_face,
-            )
-            button.bind(DGG.ENTER, lambda _, selected=index: self.select(selected))
-            self.buttons.append(button)
-            self.button_colors.append((item.fill, item.focus))
-
     def bind_navigation(self, focus):
         available = [index for index, action in enumerate(self.actions) if action]
         if available:
@@ -135,6 +120,8 @@ class NativeMenu:
             self.events.accept(key, self.move, [step])
         for key in ("enter", "space"):
             self.events.accept(key, self.activate)
+        self.events.accept("arrow_left", self.adjust, [-1])
+        self.events.accept("arrow_right", self.adjust, [1])
         for key, direction in (("wheel_up", -1), ("wheel_down", 1), ("page_up", -4), ("page_down", 4)):
             self.events.accept(key, self.scroll, [direction])
         self.events.accept("window-event", self.resize)
@@ -152,8 +139,14 @@ class NativeMenu:
 
     def resize(self, window):
         if window == self.window and window.getYSize():
-            self.panel.setSx(min(1, window.getXSize() / window.getYSize() / 1.05))
+            aspect = window.getXSize() / window.getYSize()
+            layout = self.authored[5] if self.authored else None
+            self.panel.setSx(aspect if layout and layout.responsive else min(1, aspect / 1.05))
             self.art.resize(window)
+            if layout and abs(aspect - self.aspect) > 0.0001:
+                title, body, actions, art, over_scene, _, fonts, images = self.authored
+                self.show(title, body, actions.items(), art=art, over_scene=over_scene, focus=self.focus,
+                          layout=layout, fonts=fonts, images=images, preserve_values=True)
 
     def select(self, index):
         self.focus = index
@@ -162,24 +155,33 @@ class NativeMenu:
             button["frameColor"] = focused if button_index == index else normal
 
     def move(self, step):
+        if self.widgets.capturing:
+            return
         available = [index for index, action in enumerate(self.actions) if action]
         if available:
             index = available.index(self.focus)
             self.select(available[(index + step) % len(available)])
 
     def activate(self, index=None):
-        if self.actions:
+        if self.actions and not self.widgets.capturing:
             action = self.actions[self.focus if index is None else index]
             if action:
                 action()
 
     def scroll(self, direction):
+        self.widgets.scroll(direction)
         if self.scroller is not None:
             bar = self.scroller.verticalScroll
             bar.setValue(min(1, max(0, bar.getValue() + 0.06 * direction)))
 
+    def adjust(self, direction):
+        action = self.widgets.keyboard.get(self.focus)
+        if action is not None and not self.widgets.capturing:
+            action(direction)
+
     def clear_page(self):
         self.events.ignoreAll()
+        self.widgets.clear()
         for button in self.buttons:
             button.destroy()
         self.buttons.clear()
@@ -192,6 +194,7 @@ class NativeMenu:
 
     def hide(self):
         self.clear_page()
+        self.authored = None
         self.art.show(None, self.window)
         self.root.hide()
 

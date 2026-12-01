@@ -72,14 +72,16 @@ class StoryMenus:
         self.back = back
         paused = self.game.session is not None and self.game.session.paused
         art = self.data.images.get(screen) if self.data is not None and not paused else None
-        font = None
+        fonts = []
         if layout is not None:
             actions = self.screen_actions().items()
-            if layout.font is not None:
-                if layout.font not in self.fonts:
-                    self.fonts[layout.font] = read_font(self.data.project.path(layout.font, "font"))
-                font = self.fonts[layout.font]
-        self.ui.show(title, body, actions, art=art, over_scene=paused, focus=focus, layout=layout, font=font)
+            for font in (layout.font, *layout.fallback_fonts):
+                if font is not None:
+                    if font not in self.fonts:
+                        self.fonts[font] = read_font(self.data.project.path(font, "font"))
+                    fonts.append(self.fonts[font])
+        self.ui.show(title, body, actions, art=art, over_scene=paused, focus=focus, layout=layout, fonts=fonts,
+                     images=self.data.images)
 
     def screen_actions(self):
         return {"continue": self.main, "new_game": self.new_game, "load": self.load_screen, "about": self.about,

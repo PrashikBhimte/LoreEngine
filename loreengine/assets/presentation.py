@@ -96,13 +96,21 @@ class Presentation:
         _atomic_json(project.resolve(PRESENTATION), {"version": 1, **asdict(self)})
 
     def resources(self, project, *, decode_art=True):
-        for layout in (self.opening_layout, self.menu_layout):
-            if layout is not None and layout.font is not None:
-                path = project.path(layout.font, "font")
-                if decode_art:
-                    read_font(path)
         images = {}
         decoded = {}
+        for layout in (self.opening_layout, self.menu_layout):
+            if layout is None:
+                continue
+            for font in (layout.font, *layout.fallback_fonts):
+                if font is not None:
+                    path = project.path(font, "font")
+                    if decode_art:
+                        read_font(path)
+            for item in layout.widgets:
+                if item.image is not None:
+                    path = project.path(item.image, "texture")
+                    if decode_art and item.image not in images:
+                        images[item.image] = read_texture_image(path)
         for screen in SCREENS:
             value = getattr(self, f"{screen}_art")
             if value is None:
