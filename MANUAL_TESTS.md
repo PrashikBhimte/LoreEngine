@@ -233,3 +233,41 @@ See the [draft Stage 18 manual guide](docs/stages/18-manual.md).
 - [ ] M18-01 — Complete both demo routes.
 - [ ] M18-02 — Verify upgrade and reuse.
 - [ ] M18-03 — Inspect the release candidate.
+
+## Stage 19 — Authored opening and main menu
+
+See the [Stage 19 manual guide](docs/stages/19-manual.md).
+
+- [x] M19-01 — Authored opening and main menu. | Actual: pass | Evidence: user confirmed Stage 19 and Project Catalog passed.
+
+Approval (2026-12-01): "the stage 19 is approved, make git commit"
+
+## Stage 20 — Responsive layouts and reusable widgets
+
+See the [Stage 20 manual guide](docs/stages/20-manual.md).
+
+- [ ] M20-01 — Responsive layouts and reusable widgets.
+
+## Stage 21 — Authored settings, pause, loading and saves
+
+See the [Stage 21 manual guide](docs/stages/21-manual.md).
+
+- [ ] M21-01 — Authored settings, pause, loading and saves.
+
+## Stage 22 — Authored HUD and story screens
+
+See the [Stage 22 manual guide](docs/stages/22-manual.md).
+
+- [ ] M22-01 — Authored HUD and story screens.
+
+## Stage 23 — Python UI SDK and project-owned gameplay
+
+See the [Stage 23 manual guide](docs/stages/23-manual.md).
+
+- [ ] M23-01 — Python UI SDK and project-owned gameplay.
+
+## Stage 24 — Game UI migration and export parity
+
+See the [Stage 24 manual guide](docs/stages/24-manual.md).
+
+- [ ] M24-01 — Game UI migration and export parity.

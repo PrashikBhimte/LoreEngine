@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
 
 from loreengine.assets.presentation import Presentation, SCREENS
 
+from .screen_layout import ScreenLayoutEditor
+
 
 class PresentationDialog(QDialog):
     def __init__(self, parent, project, current):
@@ -49,6 +51,14 @@ class PresentationDialog(QDialog):
             form.addRow("Text", copy)
             form.addRow("Artwork", art)
             self.choices[screen] = title, copy, art
+        self.layouts = {}
+        for screen in ("opening", "menu"):
+            title, copy, _ = self.choices[screen]
+            self.layouts[screen] = ScreenLayoutEditor(
+                screen, project, getattr(current, f"{screen}_layout"),
+                lambda title=title, copy=copy: {"title": title.text() or project.name, "body": copy.toPlainText()},
+            )
+            self.tabs.addTab(self.layouts[screen], f"{screen.capitalize()} Layout")
         self.details = {}
         for label in ("About", "Credits", "Licenses"):
             form = self.tab(label)
@@ -92,6 +102,7 @@ class PresentationDialog(QDialog):
             fields[f"{screen}_text"] = copy.toPlainText()
             fields[f"{screen}_art"] = art.currentData()
         try:
+            fields.update({f"{screen}_layout": editor.value() for screen, editor in self.layouts.items()})
             value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
                                  settings_title=self.settings_title.text(), settings_text=self.settings_text.toPlainText(),
                                  notices=tuple(line.strip() for line in self.notices.toPlainText().splitlines()

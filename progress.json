@@ -317,6 +317,72 @@
       "automated": "not_run",
       "approval": "pending",
       "blockers": []
+    },
+    {
+      "id": 19,
+      "name": "Authored opening and main menu",
+      "status": "approved",
+      "plan": "docs/stages/19.md",
+      "manual_guide": "docs/stages/19-manual.md",
+      "automated": "pass",
+      "automated_evidence": "Stage 19 editor canvas check passed. The relocated Windows export passed in 71.94 seconds. Project Catalog opening, name reuse and native Recycle Bin removal passed in 3.27 seconds.",
+      "review": "complete",
+      "manual": "pass",
+      "manual_passed": ["M19-01"],
+      "approval": "approved",
+      "approval_date": "2026-12-01",
+      "checkpoint_subject": "Complete Stage 19 authored menus and project catalog",
+      "blockers": []
+    },
+    {
+      "id": 20,
+      "name": "Responsive layouts and reusable widgets",
+      "status": "pending",
+      "plan": "docs/stages/20.md",
+      "manual_guide": "docs/stages/20-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 21,
+      "name": "Authored settings, pause, loading and saves",
+      "status": "pending",
+      "plan": "docs/stages/21.md",
+      "manual_guide": "docs/stages/21-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 22,
+      "name": "Authored HUD and story screens",
+      "status": "pending",
+      "plan": "docs/stages/22.md",
+      "manual_guide": "docs/stages/22-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 23,
+      "name": "Python UI SDK and project-owned gameplay",
+      "status": "pending",
+      "plan": "docs/stages/23.md",
+      "manual_guide": "docs/stages/23-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
+    },
+    {
+      "id": 24,
+      "name": "Game UI migration and export parity",
+      "status": "pending",
+      "plan": "docs/stages/24.md",
+      "manual_guide": "docs/stages/24-manual.md",
+      "automated": "not_run",
+      "approval": "pending",
+      "blockers": []
     }
   ]
 }

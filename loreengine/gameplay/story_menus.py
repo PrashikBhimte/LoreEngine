@@ -9,6 +9,7 @@ from pathlib import Path
 from loreengine.assets.paths import resolve_asset_path
 from loreengine.assets.presentation import NOTICE_TYPES, Presentation
 from loreengine.assets.project import Project
+from loreengine.assets.screen_layout import read_font
 from loreengine.narrative.storage import IncompatibleSave, LOAD_SLOTS, MANUAL_SLOTS, SLOT_LABELS, StorySlot
 from loreengine.narrative.story import Story
 
@@ -51,6 +52,7 @@ class StoryMenus:
         self.ui = NativeMenu(game.runtime)
         self.data = None
         self.back = None
+        self.fonts = {}
 
     @property
     def presentation(self):
@@ -61,16 +63,28 @@ class StoryMenus:
         self.init_settings()
         if self.presentation.opening_enabled:
             self.show(self.presentation.opening_title or data.project.name, self.presentation.opening_text,
-                      [("Continue", self.main)], screen="opening")
+                      [("Continue", self.main)], screen="opening", layout=self.presentation.opening_layout)
             LOG.info("Opened game opening")
         else:
             self.main()
 
-    def show(self, title, body, actions, *, screen="menu", back=None, focus=0):
+    def show(self, title, body, actions, *, screen="menu", back=None, focus=0, layout=None):
         self.back = back
         paused = self.game.session is not None and self.game.session.paused
         art = self.data.images.get(screen) if self.data is not None and not paused else None
-        self.ui.show(title, body, actions, art=art, over_scene=paused, focus=focus)
+        font = None
+        if layout is not None:
+            actions = self.screen_actions().items()
+            if layout.font is not None:
+                if layout.font not in self.fonts:
+                    self.fonts[layout.font] = read_font(self.data.project.path(layout.font, "font"))
+                font = self.fonts[layout.font]
+        self.ui.show(title, body, actions, art=art, over_scene=paused, focus=focus, layout=layout, font=font)
+
+    def screen_actions(self):
+        return {"continue": self.main, "new_game": self.new_game, "load": self.load_screen, "about": self.about,
+                "credits": self.credits, "licenses": self.licenses, "settings": self.settings.home,
+                "quit": self.game.runtime.request_stop}
 
     def init_settings(self):
         defaults = self.data.project.settings
@@ -86,7 +100,7 @@ class StoryMenus:
             ("New Game", self.new_game), ("Load", self.load_screen), ("About", self.about),
             ("Credits", self.credits), ("Licenses", self.licenses), ("Settings", self.settings.home),
             ("Quit", self.game.runtime.request_stop),
-        ])
+        ], layout=presentation.menu_layout)
         LOG.info("Opened main menu")
 
     def new_game(self):

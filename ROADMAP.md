@@ -26,4 +26,13 @@ Stages 00–10 are complete and form **LoreEngine Version 1 (1.0.0)** at `dee5b0
 - [x] Stage 17 — In-game display, audio and controls. V2 requests 3, 5, 6. [Plan](docs/stages/17.md) · [Manual guide](docs/stages/17-manual.md)
 - [ ] Stage 18 — V2 demo and Windows release verification. Deferred at user request. [Plan](docs/stages/18.md) · [Draft manual guide](docs/stages/18-manual.md)
 
+## Editable game UI and project-owned gameplay
+
+- [x] Stage 19 — Authored opening and main menu. [Plan](docs/stages/19.md) · [Manual guide](docs/stages/19-manual.md)
+- [ ] Stage 20 — Responsive layouts and reusable widgets. [Plan](docs/stages/20.md) · [Manual guide](docs/stages/20-manual.md)
+- [ ] Stage 21 — Authored settings, pause, loading and saves. [Plan](docs/stages/21.md) · [Manual guide](docs/stages/21-manual.md)
+- [ ] Stage 22 — Authored HUD and story screens. [Plan](docs/stages/22.md) · [Manual guide](docs/stages/22-manual.md)
+- [ ] Stage 23 — Python UI SDK and project-owned gameplay. [Plan](docs/stages/23.md) · [Manual guide](docs/stages/23-manual.md)
+- [ ] Stage 24 — Game UI migration and export parity. [Plan](docs/stages/24.md) · [Manual guide](docs/stages/24-manual.md)
+
 If deadline is short, defer advanced authoring and optional features; prioritize complete runtime → editor → scripts → AI → standalone demo. Deadline not verified. Early packaging and Qt spikes are mandatory feasibility checks.

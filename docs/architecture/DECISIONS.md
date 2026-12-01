@@ -153,3 +153,9 @@ Numbered slots use `manual-1.json` through `manual-3.json`. The automatic slots 
 ## Stage 17 — Player preferences
 
 Project Settings authors the Project Story display cap and gameplay defaults. The default cap for older projects is 3840 × 2160. The Stage 14 startup fields remain the fallback window size for story games and retain their startup meaning for direct launch modes. Player preferences use a separate atomic, versioned JSON file inside the existing preview or standalone data directory. Display changes use the existing Panda3D window, with a 12-second confirmation period and a fallback on startup failure. Gameplay bindings use letters or mouse buttons. Escape, menu navigation, and story save shortcuts remain reserved.
+
+## Stage 19 — Authored game screen layouts
+
+The opening and main menu can store a widget list in the existing versioned project presentation. Each widget has a UUID, proportional canvas geometry, appearance, and an optional action from the runtime's action registry. List order defines layering and keyboard traversal. Legacy presentations retain their existing layout until an author creates a template. Qt edits the layout and the native Panda3D runtime renders the same saved document in Play Story and the export. The Game Presentation canvas is a placement preview. Play Story shows the final font, art, wrapping, focus, and action behavior.
+
+Fonts are imported project assets with the same provenance flow as textures. The exporter carries referenced font assets with the existing registry and inventory. Existing projects and direct launch modes retain their original behavior. Stage 20 extends the layout model with responsive containers and more widget types.

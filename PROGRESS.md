@@ -1,5 +1,22 @@
 # Codex evidence log
 
+## Stage 19 approval — 2026-12-01
+
+The user confirmed the Stage 19 manual check and the Project Catalog follow-up, approved Stage 19, and authorized the Git checkpoint. The checkpoint uses the existing automated evidence.
+
+## Stage 19 Project Catalog follow-up — 2026-12-01
+
+Added **Project → Project Catalog…** to open registered projects by name. The catalog marks missing folders and offers catalog-only removal to free a name, plus a confirmed move of the project folder to the Windows Recycle Bin. The active project is protected. Stage 19's guide now uses the uniquely named scratch fixture.
+
+On Windows, `tests/integration/test_project_catalog.py` passed in 3.27 seconds, exit 0. It opened a registered project from the dialog, removed a catalog entry without touching its files, reused the name, and recycled a generated project. The initial sandboxed run could not access the Recycle Bin. The approved native retest succeeded. Stage 19 remains awaiting the user's manual acceptance.
+
+## Stage 19 manual handoff — 2026-12-01
+
+- Documented Stages 19–24 for editable opening and main menu, responsive widgets, settings and game-flow screens, HUD and story screens, Python UI and gameplay, and migration and export parity. Stage 18 remains deferred.
+- Added editable opening and main menu templates in Game Presentation, with draggable labels and buttons, per-widget geometry and text styling, per-screen fonts, colors, action assignment, and keyboard order. Existing presentation data supplies opening and menu copy and artwork. Play Story and the export share the native renderer.
+- Ran `tests/integration/test_stage19.py` on Windows x64. The editor canvas check passed. The relocated export check initially failed because Panda3D rejected the differently cased Windows font path. After canonicalizing the path, reran that specific check. Exit 0, **1 passed in 71.94 seconds**. Verified an imported font in the payload inventory and used native keyboard input to continue through the authored opening, choose the reordered New Game action, enter Maintenance in the same window, and quit.
+- Verified the scratch fixture command and reviewed compatibility, widget validation, keyboard reachability, asset provenance, and export. No new dependencies. The Qt canvas is a placement preview. The final appearance and mouse interaction are covered by [M19-01](docs/stages/19-manual.md).
+
 ## Stage 17 approval and Stage 18 deferral — 2026-12-01
 
 The user confirmed all Stage 17 manual checks including the interaction prompt fix and authorized the checkpoint. The checkpoint uses the existing automated evidence. Stage 18 is deferred at user request. Its plan covers demo integration, compatibility and performance checks, and Windows release verification. Release verification remains pending.

@@ -53,6 +53,7 @@ class NativeMenu:
         self.page = None
         self.events = DirectObject()
         self.buttons, self.actions = [], []
+        self.button_colors = []
         self.scroller = None
         self.focus = 0
         self.root.hide()
@@ -61,7 +62,7 @@ class NativeMenu:
     def visible(self):
         return not self.root.isHidden()
 
-    def show(self, title, body, actions, *, art=None, over_scene=False, focus=0):
+    def show(self, title, body, actions, *, art=None, over_scene=False, focus=0, layout=None, font=None):
         self.clear_page()
         self.page = DirectFrame(parent=self.panel, frameColor=(0, 0, 0, 0))
         if over_scene:
@@ -70,6 +71,16 @@ class NativeMenu:
             self.background.show()
         self.art.show(art, self.window)
         self.resize(self.window)
+        self.background["frameColor"] = layout.background if layout else BACKGROUND
+        self.panel["frameColor"] = (0, 0, 0, 0) if layout else PANEL
+        if layout:
+            self.build_layout(layout, title, body, dict(actions), font)
+        else:
+            self.build_default(title, body, actions)
+        self.root.show()
+        self.bind_navigation(focus)
+
+    def build_default(self, title, body, actions):
         self.actions = [action for _, action in actions]
         heading = OnscreenText(parent=self.page, text=title, pos=(0, 0.81), scale=0.064, wordwrap=27,
                                fg=COLORS["accent"], align=TextNode.ACenter)
@@ -90,7 +101,33 @@ class NativeMenu:
             if action:
                 button.bind(DGG.ENTER, lambda _, selected=index: self.select(selected))
             self.buttons.append(button)
-        self.root.show()
+            self.button_colors.append((BUTTON, FOCUS))
+
+    def build_layout(self, layout, title, body, actions, font):
+        content = {"title": title, "body": body}
+        typeface = {"font": font} if font is not None else {}
+        button_face = {"text_font": font} if font is not None else {}
+        for layer, item in enumerate(layout.widgets):
+            width, height, size = 2 * item.width, 2 * item.height, 2 * item.size
+            x, z = 2 * item.x - 1 + width / 2, 1 - 2 * item.y - height / 2
+            if item.kind != "button":
+                OnscreenText(parent=self.page, text=item.text or content.get(item.kind, ""), pos=(x, z),
+                             scale=size, wordwrap=width / size, fg=item.ink, sort=layer, **typeface)
+                continue
+            index = len(self.buttons)
+            self.actions.append(actions[item.action])
+            button = DirectButton(
+                parent=self.page, pos=(x, 0, z), text=item.text, text_fg=item.ink, text_scale=size,
+                text_pos=(0, -size / 3), text_wordwrap=width / size,
+                frameSize=(-width / 2, width / 2, -height / 2, height / 2),
+                frameColor=item.fill, relief=DGG.FLAT, sortOrder=layer, pressEffect=False,
+                clickSound=None, rolloverSound=None, command=self.activate, extraArgs=[index], **button_face,
+            )
+            button.bind(DGG.ENTER, lambda _, selected=index: self.select(selected))
+            self.buttons.append(button)
+            self.button_colors.append((item.fill, item.focus))
+
+    def bind_navigation(self, focus):
         available = [index for index, action in enumerate(self.actions) if action]
         if available:
             self.select(focus if focus in available else available[0])
@@ -121,7 +158,8 @@ class NativeMenu:
     def select(self, index):
         self.focus = index
         for button_index, button in enumerate(self.buttons):
-            button["frameColor"] = FOCUS if button_index == index else BUTTON
+            normal, focused = self.button_colors[button_index]
+            button["frameColor"] = focused if button_index == index else normal
 
     def move(self, step):
         available = [index for index, action in enumerate(self.actions) if action]
@@ -145,6 +183,7 @@ class NativeMenu:
         for button in self.buttons:
             button.destroy()
         self.buttons.clear()
+        self.button_colors.clear()
         self.actions.clear()
         self.scroller = None
         if self.page is not None:

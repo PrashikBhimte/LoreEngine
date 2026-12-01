@@ -16,6 +16,7 @@ from .codec import decode_scene, encode_scene
 from .formats import KINDS, model_dependencies, read_texture_image
 from .paths import resolve_asset_path
 from .settings import ProjectSettings
+from .screen_layout import read_font
 from .wav import read_pcm
 
 
@@ -390,13 +391,15 @@ class Project:
     def import_asset(self, source, provenance):
         source = Path(source)
         kind = KINDS.get(source.suffix.lower())
-        if kind not in {"model", "texture", "audio"}:
-            raise ValueError("choose a GLB, glTF, PNG, JPEG, or WAV file")
+        if kind not in {"model", "texture", "audio", "font"}:
+            raise ValueError("choose a GLB, glTF, PNG, JPEG, WAV, TTF or OTF file")
         resources = ()
         if kind == "model":
             resources = model_dependencies(source)
         elif kind == "texture":
             read_texture_image(source)
+        elif kind == "font":
+            read_font(source)
         asset_id = uuid4()
         record = self._record(asset_id, source.stem, kind, source.name, provenance)
         destination = self.resolve(record.path)

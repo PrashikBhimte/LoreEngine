@@ -11,7 +11,7 @@ from .paths import resolve_asset_path
 
 
 KINDS = {".glb": "model", ".gltf": "model", ".png": "texture", ".jpg": "texture",
-         ".jpeg": "texture", ".wav": "audio", ".prefab": "prefab"}
+         ".jpeg": "texture", ".wav": "audio", ".prefab": "prefab", ".ttf": "font", ".otf": "font"}
 
 
 def read_texture_image(path):

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from unicodedata import normalize
 
-from PySide6.QtCore import QLockFile, QSettings, QStandardPaths
+from PySide6.QtCore import QFile, QLockFile, QSettings, QStandardPaths
 
 from loreengine.assets.project import MANIFEST, read_json, validate_project_name
 
@@ -88,9 +88,35 @@ class ProjectCatalog:
             raise ValueError("This project already exists at another location in the editor catalog.")
 
     def register(self, project):
-        self.entries[str(project.project_id)] = [project.name, str(project.root)]
+        self._save(self.entries | {str(project.project_id): [project.name, str(project.root)]})
+
+    def remove(self, project_id, expected, *, recycle=False):
+        if self.entries.get(project_id) != expected:
+            raise ValueError("The catalog entry changed. Reopen the catalog and try again.")
+        if recycle:
+            root = Path(expected[1])
+            resolved = root.resolve(strict=True)
+            if root != resolved or resolved.parent == resolved:
+                raise ValueError("The registered project folder must be a regular directory.")
+            if any(key != project_id and Path(entry[1]).resolve().is_relative_to(resolved)
+                   for key, entry in self.entries.items()):
+                raise ValueError("This folder contains another registered project.")
+            manifest = resolved / MANIFEST
+            if manifest.resolve(strict=True).parent != resolved:
+                raise ValueError("The project manifest must be in the registered folder.")
+            data = read_json(manifest)
+            scene = data.get("scene") if isinstance(data, dict) else None
+            if not isinstance(scene, dict) or data.get("project_id", scene.get("scene_id")) != project_id:
+                raise ValueError("The folder no longer contains the registered project.")
+            file = QFile(str(resolved))
+            if not file.moveToTrash():
+                raise OSError(f"Could not move the folder to the Recycle Bin: {file.errorString()}")
+        self._save({key: entry for key, entry in self.entries.items() if key != project_id})
+
+    def _save(self, entries):
         if self.settings is not None:
-            self.settings.setValue(CATALOG_KEY, json.dumps(self.entries))
+            self.settings.setValue(CATALOG_KEY, json.dumps(entries))
             self.settings.sync()
             if self.settings.status() != QSettings.Status.NoError:
                 raise OSError("Could not save the editor project catalog.")
+        self.entries = entries

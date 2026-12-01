@@ -6,6 +6,7 @@ from uuid import UUID
 
 from .formats import read_texture_image
 from .project import _atomic_json, read_json
+from .screen_layout import ScreenLayout, read_font
 
 
 PRESENTATION = "presentation.json"
@@ -32,12 +33,21 @@ class Presentation:
     settings_text: str = ""
     notices: tuple[str, ...] = ()
     autosave: str = "off"
+    opening_layout: ScreenLayout | None = None
+    menu_layout: ScreenLayout | None = None
 
     def __post_init__(self):
         if type(self.opening_enabled) is not bool:
             raise ValueError("Opening enabled must be a boolean.")
         if self.autosave not in ("off", "chapter_entry"):
             raise ValueError("Choose Off or Chapter entry for autosave.")
+        for screen in ("opening", "menu"):
+            field = f"{screen}_layout"
+            value = getattr(self, field)
+            if value is not None:
+                layout = value if isinstance(value, ScreenLayout) else ScreenLayout(**value)
+                layout.require_actions(screen)
+                object.__setattr__(self, field, layout)
         for screen in SCREENS:
             field = f"{screen}_art"
             value = getattr(self, field)
@@ -86,6 +96,11 @@ class Presentation:
         _atomic_json(project.resolve(PRESENTATION), {"version": 1, **asdict(self)})
 
     def resources(self, project, *, decode_art=True):
+        for layout in (self.opening_layout, self.menu_layout):
+            if layout is not None and layout.font is not None:
+                path = project.path(layout.font, "font")
+                if decode_art:
+                    read_font(path)
         images = {}
         decoded = {}
         for screen in SCREENS:

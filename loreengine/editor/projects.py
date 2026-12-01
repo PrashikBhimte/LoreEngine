@@ -80,11 +80,12 @@ class ProjectControls(QObject):
         menu = window.menuBar().addMenu("Project")
         self.new_action = window._action("New Project…", self.new_dialog, QKeySequence.StandardKey.New)
         self.open_action = window._action("Open Project…", self.open_dialog, QKeySequence.StandardKey.Open)
+        self.catalog_action = window._action("Project Catalog…", self.catalog_dialog)
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
         self.settings_action = window._action("Project Settings…", self.settings_dialog)
         self.presentation_action = window._action("Game Presentation…", self.presentation_dialog)
         self.gameplay_action = window._action("Gameplay Defaults…", self.gameplay_defaults_dialog)
-        menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action,
+        menu.addActions([self.new_action, self.catalog_action, self.open_action, self.save_action, self.settings_action,
                          self.presentation_action, self.gameplay_action])
         self.scenes_menu = QMenu("Scenes", menu)
         menu.addMenu(self.scenes_menu)
@@ -416,6 +417,88 @@ class ProjectControls(QObject):
         except (OSError, ValueError) as exc:
             self.error("Could not open project", exc)
 
+    def catalog_dialog(self):
+        dialog = QDialog(self.window)
+        dialog.setWindowTitle("Project Catalog")
+        dialog.resize(680, 360)
+        layout = QVBoxLayout(dialog)
+        projects = QListWidget()
+        layout.addWidget(projects)
+        details = QLabel()
+        details.setTextFormat(Qt.TextFormat.PlainText)
+        details.setWordWrap(True)
+        layout.addWidget(details)
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        open_button = QPushButton("Open Project")
+        forget = QPushButton("Remove from Catalog…")
+        delete = QPushButton("Move to Recycle Bin…")
+        close = QPushButton("Close")
+        for button in (open_button, forget, delete, close):
+            row.addWidget(button)
+        active = str(self.project.project_id) if self.project is not None else None
+        browse = []
+
+        def refresh():
+            with self.catalog.edit():
+                entries = sorted(self.catalog.entries.items(), key=lambda entry: entry[1][0].casefold())
+            projects.clear()
+            for key, entry in entries:
+                name, path = entry
+                suffix = " (open)" if key == active else "" if (Path(path) / MANIFEST).is_file() else " (missing)"
+                item = QListWidgetItem(name + suffix, projects)
+                item.setData(ASSET_ROLE, (key, entry))
+            if entries:
+                projects.setCurrentRow(0)
+            update()
+
+        def update():
+            selected = projects.currentItem()
+            key, entry = selected.data(ASSET_ROLE) if selected is not None else (None, None)
+            exists = entry is not None and (Path(entry[1]) / MANIFEST).is_file()
+            open_button.setEnabled(exists)
+            forget.setEnabled(entry is not None and key != active)
+            delete.setEnabled(exists and key != active)
+            details.setText(entry[1] if entry else "Open or create a project to add it to the catalog.")
+
+        def open_selected():
+            if open_button.isEnabled():
+                browse.append(projects.currentItem().data(ASSET_ROLE))
+                dialog.accept()
+
+        def remove(recycle):
+            key, entry = projects.currentItem().data(ASSET_ROLE)
+            title = "Move Project to Recycle Bin" if recycle else "Remove Project from Catalog"
+            message = (f"Move the entire project folder to the Recycle Bin?\n\n{entry[1]}" if recycle
+                       else f"Remove {entry[0]} from the catalog and free its name? Its files stay on disk.")
+            if QMessageBox.question(dialog, title, message, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                with self.catalog.edit():
+                    self.catalog.remove(key, entry, recycle=recycle)
+                    if self.settings is not None and self.settings.value(LAST_PROJECT_KEY, "", type=str) == entry[1]:
+                        self.settings.remove(LAST_PROJECT_KEY)
+                        self.settings.sync()
+                refresh()
+            except (OSError, ValueError) as exc:
+                self.error("Could not remove project", exc)
+
+        projects.currentItemChanged.connect(update)
+        projects.itemDoubleClicked.connect(open_selected)
+        open_button.clicked.connect(open_selected)
+        forget.clicked.connect(lambda: remove(False))
+        delete.clicked.connect(lambda: remove(True))
+        close.clicked.connect(dialog.reject)
+        try:
+            refresh()
+            dialog.exec()
+            if browse:
+                key, entry = browse[0]
+                self._open_path(Path(entry[1]), expected_id=key)
+        except (OSError, ValueError) as exc:
+            self.error("Could not use Project Catalog", exc)
+
     def presentation_dialog(self):
         if self.project is None:
             return
@@ -429,8 +512,10 @@ class ProjectControls(QObject):
             self.presentation_draft = (base, dialog.value) if dialog.value != base else None
             self.window.sync_controls()
 
-    def _open_path(self, root):
+    def _open_path(self, root, *, expected_id=None):
         project = Project.open(root)
+        if expected_id is not None and str(project.project_id) != expected_id:
+            raise ValueError("The folder no longer contains the registered project.")
         if not self.confirm_leave():
             return
         # A save prompted by reopening the current project can replace the
@@ -512,7 +597,7 @@ class ProjectControls(QObject):
     def import_dialog(self):
         filename, _ = QFileDialog.getOpenFileName(
             self.window, "Import Asset or Prefab Package", "",
-            f"Assets and prefab packages (*.glb *.gltf *.png *.jpg *.jpeg *.wav {PACKAGE_MANIFEST})",
+            f"Assets and prefab packages (*.glb *.gltf *.png *.jpg *.jpeg *.wav *.ttf *.otf {PACKAGE_MANIFEST})",
         )
         if filename:
             self.import_selected_path(filename)
@@ -757,6 +842,7 @@ class ProjectControls(QObject):
         if self.package_operation is not None:
             self.new_action.setEnabled(False)
             self.open_action.setEnabled(False)
+        self.catalog_action.setEnabled(self.open_action.isEnabled())
         self.settings_action.setEnabled(enabled and self.project is not None)
         self.presentation_action.setEnabled(enabled and self.project is not None)
         self.gameplay_action.setEnabled(enabled and self.project is not None)
