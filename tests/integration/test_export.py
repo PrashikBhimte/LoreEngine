@@ -17,10 +17,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QSpinBox
 
 from loreengine.assets.project import Project, Provenance, read_json
+from loreengine.assets.settings import ProjectSettings
 from loreengine.exporter.build import PANDA_WHEEL, WHEEL_DIR, build, review_payload
 from loreengine.editor.window import EditorWindow
-from loreengine.gameplay.room import make_room
-from loreengine.runtime.components import ModelAsset
+from loreengine.gameplay.room import DOOR, make_room
+from loreengine.runtime.components import ModelAsset, ScriptBinding
+from loreengine.sdk.source import read_source
 from tools.stage03_fixture import generate
 
 
@@ -74,6 +76,7 @@ def test_export_action_opens_named_export_dialog(tmp_path):
     window = EditorWindow()
     try:
         project = Project.create(tmp_path / "room", make_room(), name="Café Atrium")
+        project.settings = ProjectSettings(width=960, height=640)
         window.projects.set_project(project)
         observed = {}
 
@@ -93,7 +96,7 @@ def test_export_action_opens_named_export_dialog(tmp_path):
         timer.start(0)
         window.exporter.action.trigger()
         assert observed["title"] == "Export Standalone"
-        assert observed["resolution"] == [1024, 720]
+        assert observed["resolution"] == [960, 640]
         assert "Folder that will contain the export" in observed["destinations"]
         assert "Default application icon" in observed["destinations"]
         assert "Café Atrium / Café Atrium.exe" in observed["labels"]
@@ -116,6 +119,26 @@ def test_relocated_story_export_starts_without_python_path(tmp_path, custom_icon
                                  Provenance("LoreEngine", "Stage 03 fixture", "Fixture license", "Transfer allowed"))
     entity = scene.create("Export pyramid")
     scene.add_component(entity.id, ModelAsset(model.id))
+    audio = project.import_asset(fixtures / "tone.wav", model.provenance)
+    relative = "scripts/music_probe.py"
+    script = project.resolve(relative)
+    script.parent.mkdir()
+    script.write_text(f"""from logging import info
+from uuid import UUID
+from loreengine.sdk import Behaviour
+
+class Script(Behaviour):
+    def on_start(self, context):
+        context.play_music(UUID("{audio.id}"))
+        context.play_audio(UUID("{audio.id}"))
+        context.set_audio_gain("music", 0.25)
+        context.stop_music()
+        info("Native music and effects calls succeeded")
+""", encoding="utf-8")
+    scene.add_component(DOOR, ScriptBinding(relative))
+    approvals = {relative: read_source(project, relative).digest}
+    project.settings = ProjectSettings(version="2.1.0", developer="Atrium Studio",
+                                       width=960, height=640, fullscreen=custom_icon)
     project.save(scene)
     fixture = Path(__file__).resolve().parents[2] / "examples/narrative/room_story.json"
     shutil.copyfile(fixture, project.resolve("story.json"))
@@ -127,10 +150,10 @@ def test_relocated_story_export_starts_without_python_path(tmp_path, custom_icon
         image.fill(1, 0, 1)
         image.alphaFill(1)
         assert image.write(Filename.fromOsSpecific(str(icon)))
-    output = build(project.root, parent, resolution=(960, 640), output_parent=True, system_vc_runtime=True, icon=icon)
+    output = build(project.root, parent, approvals=approvals, output_parent=True, system_vc_runtime=True, icon=icon)
     assert output == parent / project.name
     with pytest.raises(ValueError, match="new output folder"):
-        build(project.root, parent, resolution=(960, 640), output_parent=True)
+        build(project.root, parent, approvals=approvals, resolution=(960, 640), output_parent=True)
     destination = output.rename(tmp_path / "relocated game")
     payload = read_json(destination / "sbom.json")
     names = {entry["path"].lower() for entry in payload["files"]}
@@ -144,6 +167,13 @@ def test_relocated_story_export_starts_without_python_path(tmp_path, custom_icon
     assert "licenses/cpython-3.13.11.txt" in names
     assert "licenses/openssl-3.0.18.txt" in names
     assert f"game/{model.path.lower()}" in names
+    assert f"game/{audio.path.lower()}" in names
+    assert Project.open(destination / "game").settings == project.settings
+    assert not any("xaudio" in name or "openal" in name for name in names)
+    ffi = next(entry for entry in payload["files"] if entry["path"] == "libffi-8.dll")
+    assert ffi["origin"] == f"{PANDA_WHEEL}!/deploy_libs/libffi-8.dll"
+    assert "libffi - Copyright" in (destination / "licenses/CPython-3.13.11.txt").read_text(encoding="utf-8")
+    assert payload["system_audio"] == {"name": "Windows XAudio2 2.9", "module": "xaudio2_9.dll", "bundled": False}
     cues = Project.open(destination / "cues")
     assert {record.name for record in cues.assets.values()} == {"key", "door", "switch"}
     for record in cues.assets.values():
@@ -180,17 +210,25 @@ def test_relocated_story_export_starts_without_python_path(tmp_path, custom_icon
         end = monotonic() + 20
         while monotonic() < end and process.poll() is None:
             handle = next((hwnd for hwnd, title in find_windows(process.pid) if title == project.name), None)
-            if handle and log.exists() and "Started runtime" in log.read_text(encoding="utf-8"):
+            if handle and log.exists() and "Native music and effects calls succeeded" in log.read_text(encoding="utf-8"):
                 break
             sleep(0.1)
         details = log.read_text(encoding="utf-8") if log.exists() else "No runtime log"
         assert handle is not None, (find_windows(process.pid), details)
-        assert "Starting story at 960 x 640" in details
+        startup = "Starting story in borderless fullscreen" if custom_icon else "Starting story at 960 x 640"
+        assert startup in details
         assert "Started runtime" in details
+        assert "Native music and effects calls succeeded" in details
         assert "Export pyramid:" not in details
         client = wintypes.RECT()
         assert ctypes.windll.user32.GetClientRect(handle, ctypes.byref(client))
-        assert (client.right, client.bottom) == (960, 640)
+        if custom_icon:
+            desktop = ctypes.windll.user32.GetSystemMetrics
+            assert (client.right, client.bottom) == (desktop(0), desktop(1))
+            style = ctypes.windll.user32.GetWindowLongW(handle, -16)
+            assert not style & 0x00C00000  # WS_CAPTION
+        else:
+            assert (client.right, client.bottom) == (960, 640)
         assert ctypes.windll.user32.PostMessageW(handle, 0x0010, 0, 0)
         assert process.wait(timeout=10) == 0
     finally:

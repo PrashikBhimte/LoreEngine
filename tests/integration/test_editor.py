@@ -1,17 +1,23 @@
+import ctypes as ct
 from time import monotonic
 from pathlib import Path
-from shutil import copytree
+from shutil import copyfile, copytree
+import sys
 from uuid import UUID
 
 import pytest
 from PySide6.QtCore import QEventLoop, QMimeData, QPoint, QPointF, QSettings, QThreadPool, QTimer, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QLineEdit, QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox,
+)
 
 from loreengine.editor.window import EditorWindow
 from loreengine.editor.projects import LAST_PROJECT_KEY
 from loreengine.assets.project import Project, Provenance
+from loreengine.assets.settings import ProjectSettings
+from loreengine.runtime.audio import _method
 from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
 from loreengine.runtime.demo import CUBE_ID, GROUND_ID, make_demo_scene
 from loreengine.runtime.scene import Transform
@@ -439,6 +445,207 @@ def test_asset_picker_imports_glb_and_prefab_package(editor, tmp_path, monkeypat
             QApplication.processEvents()
         controls.asset_dirty = False
         document.history.setClean()
+
+
+def test_project_settings_dialog_validates_and_saves_per_project(editor, tmp_path):
+    controls = editor.projects
+    assert not controls.settings_action.isEnabled()
+    project = Project.create(tmp_path / "music", make_demo_scene())
+    other = Project.create(tmp_path / "other", make_demo_scene())
+    controls.set_project(project)
+    assert controls.settings_action.isEnabled()
+    observed = {}
+
+    def edit():
+        dialog = QApplication.activeModalWidget()
+        try:
+            name, version, developer, publisher = (
+                field for field in dialog.findChildren(QLineEdit) if field.parent() is dialog
+            )
+            width, height = dialog.findChildren(QSpinBox)
+            ok = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+            version.setText("bad")
+            ok.click()
+            observed["validation"] = any("Enter a game version" in label.text()
+                                         for label in dialog.findChildren(QLabel))
+            observed["unchanged"] = project.settings == ProjectSettings()
+            version.setText("2.4.0")
+            name.setText("Renamed project")
+            developer.setText("Studio")
+            publisher.setText("Publisher")
+            dialog.findChild(QPlainTextEdit).setPlainText("Line one\nLine two")
+            width.setValue(800)
+            height.setValue(600)
+            dialog.findChild(QCheckBox).setChecked(True)
+            ok.click()
+        finally:
+            if dialog.isVisible():
+                dialog.reject()
+
+    QTimer.singleShot(0, edit)
+    controls.settings_action.trigger()
+    assert observed == {"validation": True, "unchanged": True}
+    assert controls.dirty()
+    assert project.name == "Renamed project"
+    assert editor.windowTitle().startswith("Renamed project")
+    assert Project.open(project.root).name == "Renamed project"
+    assert controls.save_current()
+    assert Project.open(project.root).settings == ProjectSettings(
+        "2.4.0", "Studio", "Publisher", "Line one\nLine two", 800, 600, True,
+    )
+    controls.set_project(Project.open(other.root))
+    assert controls.project.settings == ProjectSettings()
+
+
+def test_new_project_settings_are_saved_on_creation(editor, tmp_path, monkeypatch):
+    controls = editor.projects
+    first = controls.create_named(tmp_path / "first", "First project")
+    controls.set_project(first)
+    target = tmp_path / "new"
+    target.mkdir()
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(target))
+
+    def edit():
+        dialog = QApplication.activeModalWidget()
+        try:
+            name, version, developer, publisher = (
+                field for field in dialog.findChildren(QLineEdit) if field.parent() is dialog
+            )
+            ok = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+            name.setText("First project")
+            ok.click()
+            if not dialog.isVisible() or list(target.iterdir()):
+                return
+            name.setText("New project")
+            version.setText("3.0.0")
+            developer.setText("Initial studio")
+            width, height = dialog.findChildren(QSpinBox)
+            width.setValue(960)
+            height.setValue(640)
+            ok.click()
+        finally:
+            if dialog.isVisible():
+                dialog.reject()
+
+    QTimer.singleShot(0, edit)
+    controls.new_action.trigger()
+    saved = Project.open(target)
+    assert saved.name == "New project"
+    assert saved.settings == ProjectSettings(version="3.0.0", developer="Initial studio", width=960, height=640)
+    assert controls.project.project_id == saved.project_id and not controls.dirty()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native WAV playback requires Windows")
+def test_music_import_reviewed_play_and_stop(editor, tmp_path, monkeypatch):
+    controls = editor.projects
+    project = Project.create(tmp_path / "music", make_demo_scene())
+    controls.set_project(project)
+    fixtures = tmp_path / "fixtures"
+    generate(fixtures)
+    tone = fixtures / "tone.wav"
+    invalid = fixtures / "truncated.wav"
+    invalid.write_bytes(tone.read_bytes()[:1000])
+    selections = iter((tone, invalid))
+    errors = []
+
+    def choose_wav(_parent, _title, _path, filter_):
+        assert filter_ == "PCM WAV (*.wav)"
+        return str(next(selections)), filter_
+
+    def import_wav():
+        loop = QEventLoop()
+        timer = QTimer(loop, singleShot=True, interval=15_000)
+        timer.timeout.connect(loop.quit)
+        controls.package_finished.connect(loop.quit)
+        try:
+            timer.start()
+            controls.music_import.click()
+            loop.exec()
+        finally:
+            controls.package_finished.disconnect(loop.quit)
+        assert controls.package_operation is None
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", choose_wav)
+    monkeypatch.setattr(controls, "error", lambda title, error: errors.append((title, str(error))))
+    monkeypatch.setattr(controls, "provenance_dialog", lambda *_: Provenance("LoreEngine", "fixture", "fixture", "reuse"))
+    try:
+        import_wav()
+        track = controls.selected_asset()
+        assert track.kind == "audio"
+        assert str(track.id) in controls.details.text()
+        controls.copy_audio_id.click()
+        assert QApplication.clipboard().text() == str(track.id)
+        controls.place_button.click()
+        assert controls.audio_playing, errors
+        controls.stop_preview.click()
+        assert not controls.audio_playing
+        import_wav()
+        assert list(project.assets) == [track.id]
+        assert errors == [("Could not import WAV", "WAV audio data is truncated.")]
+        assert len(list(project.resolve("assets").iterdir())) == 1
+
+        relative = "scripts/music.py"
+        script = project.resolve(relative)
+        script.parent.mkdir()
+        copyfile(Path(__file__).resolve().parents[2] / "examples/music.py", script)
+        editor.document.edit_script(CUBE_ID, ScriptBinding(relative, (("audio_id", str(track.id)),)))
+        assert controls.save_current()
+
+        def approve():
+            dialog = QApplication.activeModalWidget()
+            dialog.button(QMessageBox.StandardButton.Ok).click()
+
+        QTimer.singleShot(0, approve)
+        editor.play()
+        assert editor.viewport.playing
+        runtime = editor.viewport.preview.runtime
+        assert "music" in runtime._audio._voices
+        voice = runtime._audio._voices["music"][0]
+
+        class VoiceState(ct.Structure):
+            _pack_ = 1
+            _fields_ = [("context", ct.c_void_p), ("queued", ct.c_uint32), ("samples", ct.c_uint64)]
+
+        def sample_cursor():
+            state = VoiceState()
+            get_state = _method(voice, 25, None, ct.POINTER(VoiceState), ct.c_uint32)
+            get_state(voice, ct.byref(state), 0)
+            return state.samples
+
+        QTest.qWait(150)
+        assert sample_cursor() > 0
+        editor.pause_action.trigger()
+        QTest.qWait(100)
+        paused_at = sample_cursor()
+        ticks = runtime.simulation_ticks
+        QTest.qWait(150)
+        assert sample_cursor() == paused_at and runtime.simulation_ticks == ticks
+        editor.play_action.trigger()
+        QTest.qWait(150)
+        assert sample_cursor() > paused_at and runtime.simulation_ticks > ticks
+        editor.pause()
+        runtime.script_audio(track.id)
+        assert set(runtime._audio._voices) == {"music", "effects"}
+        for _ in range(25):
+            runtime.advance(0.1)
+        assert runtime.get_audio_gain("music") == 0.25
+        for _ in range(40):
+            runtime.advance(0.1)
+        assert runtime.get_audio_gain("music") == 1.0
+        assert "music" not in runtime._audio._voices
+        for _ in range(10):
+            runtime.advance(0.1)
+        assert "music" in runtime._audio._voices
+        editor.stop()
+        assert not runtime._audio._voices and not runtime._audio._engine
+    finally:
+        if editor.viewport.playing:
+            editor.stop()
+        if controls.package_operation is not None:
+            QThreadPool.globalInstance().waitForDone(15_000)
+            QApplication.processEvents()
+        controls.asset_dirty = False
+        editor.document.history.setClean()
 
 
 def test_last_project_reopens_and_moved_path_falls_back(tmp_path):

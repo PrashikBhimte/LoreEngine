@@ -42,7 +42,7 @@ def add_signs(root):
 
 
 def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=None, sources=None,
-             debug=False, window_size=(1024, 720), window_title=None):
+             debug=False, window_size=None, window_title=None):
     checkpoint = False
     title = window_title or (room_project.name if room_project is not None else
                              STORY_TITLE if story is not None else TITLE)

@@ -34,11 +34,19 @@ Expose literal `bool`, `int`, `float` or `str` properties. Numeric fields accept
 | `entity.velocity`, `entity.apply_impulse((x, y, z))` | Read native Bullet velocity or apply a central impulse to a dynamic rigid body. |
 | `entity.set_light_color((r, g, b, a))` | Set the attached native light color. |
 | `context.action(name)` | Read held input actions such as `forward`, `backward`, `left` and `right`. Focus the play viewport first. |
-| `context.play_audio(asset_id)` | Play an imported WAV by UUID on Windows. Playback uses one asynchronous Windows sound channel per process. |
+| `context.play_audio(asset_id)` | Play an imported PCM WAV by UUID on Windows. A new effect replaces the previous effect and can play alongside music. |
+| `context.play_music(asset_id, loop=True)`, `context.stop_music()` | Start, replace or stop the current music track. Pass `loop=False` to play once. Music stops when the runtime closes. |
+| `context.set_audio_gain(bus, gain)`, `context.get_audio_gain(bus)` | Set or read live linear gain on `master`, `music` or `effects`. Gains range from 0 to 1 and start at 1 each session. |
 | `context.subscribe(name, callback)`, `context.emit(name, payload)` | Listen for a named event and queue its delivery for the next step. Subscribe returns an unsubscribe function. |
 | `context.after(seconds, callback)` | Run a one-shot simulation timer. The timer returns a cancellation function and waits while Play is paused. |
 
 Project open and Inspector review read source without executing it. Play shows the source to approve and runs only the approved snapshot. Scripts run with the editor's user permissions. Keep callbacks short because they run on the simulation thread.
+
+## Music authoring
+
+Use **Assets → Import WAV…** to import a PCM track and record its provenance. Select the track, audition with **Preview WAV**, and use **Copy Audio ID** for the stable project asset reference. Convert that text with `UUID()` in a reviewed behaviour. Trigger playback from a lifecycle callback, timer or event. A playback call loads the track into memory, so avoid repeating it every frame. PCM data is limited to 64 MiB per WAV.
+
+The [music example](../../examples/music.py) accepts the UUID in its Inspector `audio_id` property and demonstrates looping, gain changes, timed stop and one-shot playback. Review the source before approving it for Play or standalone export.
 
 ## First-person room interactions
 

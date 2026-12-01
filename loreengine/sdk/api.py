@@ -146,6 +146,18 @@ class Context:
     def play_audio(self, asset_id: UUID):
         self._runtime.script_audio(asset_id)
 
+    def play_music(self, asset_id: UUID, *, loop: bool = True):
+        self._runtime.play_music(asset_id, loop=loop)
+
+    def stop_music(self):
+        self._runtime.stop_music()
+
+    def set_audio_gain(self, bus: str, gain: float):
+        self._runtime.set_audio_gain(bus, gain)
+
+    def get_audio_gain(self, bus: str) -> float:
+        return self._runtime.get_audio_gain(bus)
+
     def has_item(self, item: str) -> bool:
         game = getattr(self._runtime, "gameplay", None)
         return game is not None and item in game.inventory

@@ -45,10 +45,10 @@ FREEZER_APP = "LoreEngineGame"
 def preflight(root, startup, resolution, approvals):
     if startup not in ("scene", "room", "story"):
         raise ValueError("startup must be scene, room or story")
-    width, height = resolution
+    project = Project.open(root)
+    width, height = project.settings.resolution if resolution is None else resolution
     if not 320 <= width <= 3840 or not 240 <= height <= 2160:
         raise ValueError("resolution must fit within 320×240 through 3840×2160")
-    project = Project.open(root)
     if startup != "scene" and not is_room_scene(project.scene):
         raise ValueError("room and story startup need the first-person room project")
     if sum(isinstance(component, Camera) for entity in project.scene.entities()
@@ -66,7 +66,7 @@ def stage_project(project, sources, startup, resolution, output):
     game = output / "game"
     game.mkdir()
     staged = Project(game, project.scene_id, project.scene, project.assets.values(),
-                     name=project.name, project_id=project.project_id)
+                     name=project.name, project_id=project.project_id, settings=project.settings)
     staged.save(project.scene)
     for record in project.assets.values():
         source = project.path(record.id, record.kind)
@@ -97,7 +97,8 @@ def stage_project(project, sources, startup, resolution, output):
         shutil.rmtree(audio)
     _atomic_json(output / "game.json", {"id": str(project.scene_id), "project_id": str(project.project_id),
                  "startup": startup,
-                 "resolution": list(resolution), "sources": {name: source.digest for name, source in sources.items()}})
+                 "resolution": list(project.settings.resolution if resolution is None else resolution),
+                 "sources": {name: source.digest for name, source in sources.items()}})
 
 
 def read_icon(path):
@@ -133,7 +134,7 @@ def freeze(work, wheel, log, *, icon=None):
     options = {
         "gui_apps": {FREEZER_APP: "launch_game.py"}, "platforms": ["win_amd64"],
         "requirements_path": "requirements.txt", "use_optimized_wheels": False, "plugins": ["pandagl"],
-        "include_modules": {FREEZER_APP: ["winsound", "gltf"]},
+        "include_modules": {FREEZER_APP: ["ctypes", "gltf"]},
         "exclude_modules": {"*": ["PySide6", "shiboken6", "loreengine.editor", "loreengine.intelligence",
                                   "tkinter", "setuptools", "pip", "pytest", "test", "gltf.viewer", "simplepbr",
                                   "_testcapi", "_testinternalcapi", "_testlimitedcapi"]},
@@ -216,7 +217,7 @@ def use_system_vc_runtime(payload):
     return sorted(removed)
 
 
-def build(root, output, *, startup="story", resolution=(1024, 720), approvals=None, wheel=None, cg_free=False,
+def build(root, output, *, startup="story", resolution=None, approvals=None, wheel=None, cg_free=False,
           system_vc_runtime=False, output_parent=False, icon=None):
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
         raise ValueError("building this export requires Windows x64 and CPython 3.13")
@@ -266,7 +267,8 @@ def build(root, output, *, startup="story", resolution=(1024, 720), approvals=No
             raise ValueError("unresolved native dependencies: " + ", ".join(unresolved))
         identify_native(records, wheel, executable)
         sbom = {"format": "LoreEngine payload inventory", "version": 1, "target": "win_amd64",
-                "wheel_sha256": wheel_digest, "files": records, "release_status": "test-candidate; commercial clearance pending"}
+                "wheel_sha256": wheel_digest, "files": records, "release_status": "test-candidate; commercial clearance pending",
+                "system_audio": {"name": "Windows XAudio2 2.9", "module": "xaudio2_9.dll", "bundled": False}}
         if system_vc_runtime:
             sbom["external_runtime"] = {"name": "Microsoft Visual C++ v14 Redistributable x64",
                                         "source": VC_REDIST_URL, "omitted_files": removed}
@@ -298,7 +300,7 @@ def main():
     parser.add_argument("project", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--startup", choices=("scene", "room", "story"), default="story")
-    parser.add_argument("--resolution", type=int, nargs=2, default=(1024, 720))
+    parser.add_argument("--resolution", type=int, nargs=2)
     parser.add_argument("--approved-source", action="append", default=[])
     parser.add_argument("--wheel", type=Path)
     parser.add_argument("--cg-free", action="store_true")

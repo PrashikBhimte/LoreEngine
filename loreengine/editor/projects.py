@@ -8,13 +8,15 @@ from uuid import UUID
 from PySide6.QtCore import QMimeData, QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
+    QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from loreengine.assets.codec import decode_scene
 from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, export_prefab, import_prefab, prefab_dependencies
 from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
+from loreengine.assets.settings import ProjectSettings
 from loreengine.runtime.components import BoxMesh, MaterialOverride, ModelAsset
 
 from .project_catalog import ProjectCatalog
@@ -75,8 +77,8 @@ class ProjectControls(QObject):
         self.new_action = window._action("New Project…", self.new_dialog, QKeySequence.StandardKey.New)
         self.open_action = window._action("Open Project…", self.open_dialog, QKeySequence.StandardKey.Open)
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
-        self.rename_action = window._action("Rename Project…", self.rename_dialog)
-        menu.addActions([self.new_action, self.open_action, self.save_action, self.rename_action])
+        self.settings_action = window._action("Project Settings…", self.settings_dialog)
+        menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action])
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
@@ -84,6 +86,8 @@ class ProjectControls(QObject):
         self.import_button = QPushButton("Import…")
         self.import_button.setToolTip("Import models, textures, audio, or prefab packages")
         self.import_button.clicked.connect(self.import_dialog)
+        self.music_import = QPushButton("Import WAV…")
+        self.music_import.clicked.connect(self.import_music_dialog)
         self.prefab_button = QPushButton("Save Prefab")
         self.prefab_button.clicked.connect(self.save_prefab)
         self.place_button = QPushButton("Place")
@@ -91,6 +95,7 @@ class ProjectControls(QObject):
         for button in (self.import_button, self.prefab_button, self.place_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
+        layout.addWidget(self.music_import)
         self.package_export = QPushButton("Export Prefab Package…")
         self.package_export.clicked.connect(self.export_package)
         layout.addWidget(self.package_export)
@@ -106,6 +111,14 @@ class ProjectControls(QObject):
         self.details.setTextFormat(Qt.TextFormat.PlainText)
         self.details.setWordWrap(True)
         layout.addWidget(self.details)
+        audio_buttons = QHBoxLayout()
+        self.stop_preview = QPushButton("Stop Preview")
+        self.stop_preview.clicked.connect(self.stop_audio)
+        self.copy_audio_id = QPushButton("Copy Audio ID")
+        self.copy_audio_id.clicked.connect(self.copy_audio_reference)
+        audio_buttons.addWidget(self.stop_preview)
+        audio_buttons.addWidget(self.copy_audio_id)
+        layout.addLayout(audio_buttons)
         dock = window._dock("Assets", panel, Qt.DockWidgetArea.BottomDockWidgetArea)
         console = window.findChild(QDockWidget, "Console")
         window.splitDockWidget(console, dock, Qt.Orientation.Horizontal)
@@ -183,9 +196,10 @@ class ProjectControls(QObject):
             try:
                 with self.catalog.edit():
                     suggestion = self.catalog.untitled()
-                name = self.choose_name("New Project", suggestion)
-                if name is not None:
-                    self.set_project(self.create_named(path, name))
+                def create(name, settings):
+                    self.set_project(self.create_named(path, name, settings=settings))
+
+                self.settings_dialog(name=suggestion, apply_settings=create)
             except (OSError, ValueError, KeyError) as exc:
                 self.error("Could not create project", exc)
 
@@ -199,18 +213,14 @@ class ProjectControls(QObject):
                     self.catalog.check(name, project_id)
             except ValueError as exc:
                 self.error(title, exc)
-                if title == "New Project":
-                    with self.catalog.edit():
-                        suggestion = self.catalog.untitled()
-                else:
-                    suggestion = name
+                suggestion = name
             else:
                 return name
 
-    def create_named(self, path, name):
+    def create_named(self, path, name, *, settings=None):
         with self.catalog.edit():
             self.catalog.check(name)
-            project = Project.create(path, self.document.scene, name=name)
+            project = Project.create(path, self.document.scene, name=name, settings=settings)
             self.catalog.register(project)
         return project
 
@@ -223,16 +233,62 @@ class ProjectControls(QObject):
         if project is self.project:
             self.update_title()
 
-    def rename_dialog(self):
-        try:
-            name = self.choose_name("Rename Project", self.project.name, self.project.project_id)
-            if name is not None:
-                self.rename_project(self.project, name)
-        except (OSError, ValueError) as exc:
-            self.error("Could not rename project", exc)
-
     def update_title(self):
         self.window.setWindowTitle(f"{self.project.name} — LoreEngine Editor")
+
+    def settings_dialog(self, *, name=None, apply_settings=None):
+        project = self.project
+        creating = apply_settings is not None
+        if not creating and project is None:
+            return
+        dialog, form, buttons = _dialog(self.window, "New Project Settings" if creating else "Project Settings")
+        current = ProjectSettings() if creating else project.settings
+        project_name = QLineEdit(name if creating else project.name)
+        if creating:
+            buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Create Project")
+        version = QLineEdit(current.version)
+        developer = QLineEdit(current.developer)
+        publisher = QLineEdit(current.publisher)
+        description = QPlainTextEdit(current.description)
+        width = QSpinBox(minimum=320, maximum=3840, value=current.width)
+        height = QSpinBox(minimum=240, maximum=2160, value=current.height)
+        fullscreen = QCheckBox("Start in borderless fullscreen")
+        fullscreen.setChecked(current.fullscreen)
+        error = QLabel()
+        error.setWordWrap(True)
+        for label, control in (
+            ("Project name", project_name),
+            ("Game version", version), ("Developer", developer), ("Publisher", publisher),
+            ("Description", description), ("Windowed width", width), ("Windowed height", height),
+            ("Display mode", fullscreen),
+        ):
+            form.addRow(label, control)
+        form.addRow(error)
+        form.addRow(buttons)
+
+        def apply():
+            try:
+                updated = ProjectSettings(version.text(), developer.text(), publisher.text(),
+                                          description.toPlainText(), width.value(), height.value(),
+                                          fullscreen.isChecked())
+                name = project_name.text()
+                if creating:
+                    apply_settings(name, updated)
+                else:
+                    if name != project.name:
+                        self.rename_project(project, name)
+                    if updated != current:
+                        project.settings = updated
+                        self.asset_dirty = True
+            except (OSError, ValueError, KeyError) as exc:
+                error.setTextFormat(Qt.TextFormat.PlainText)
+                error.setText(str(exc))
+                return
+            dialog.accept()
+
+        buttons.accepted.disconnect(dialog.accept)
+        buttons.accepted.connect(apply)
+        dialog.exec()
 
     def open_dialog(self):
         filename, _ = QFileDialog.getOpenFileName(self.window, "Open project", "", "LoreEngine (project.json)")
@@ -322,7 +378,16 @@ class ProjectControls(QObject):
             self.window, "Import Asset or Prefab Package", "",
             f"Assets and prefab packages (*.glb *.gltf *.png *.jpg *.jpeg *.wav {PACKAGE_MANIFEST})",
         )
-        if not filename:
+        if filename:
+            self.import_selected_path(filename)
+
+    def import_music_dialog(self):
+        filename, _ = QFileDialog.getOpenFileName(self.window, "Import PCM WAV", "", "PCM WAV (*.wav)")
+        if filename:
+            self.import_selected_path(filename)
+
+    def import_selected_path(self, filename):
+        if self.project is None or self.package_operation is not None or self.window.viewport.playing:
             return
         name = Path(filename).name
         if name == PACKAGE_MANIFEST:
@@ -330,6 +395,9 @@ class ProjectControls(QObject):
             return
         provenance = self.provenance_dialog("Asset provenance", name)
         if provenance is not None:
+            if Path(filename).suffix.lower() == ".wav":
+                self.start_package("wav", filename, origin=provenance)
+                return
             try:
                 self.import_path(filename, provenance)
             except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError, EOFError) as exc:
@@ -393,7 +461,10 @@ class ProjectControls(QObject):
                 if operation == "export":
                     result = export_prefab(snapshot, prefab_id, path, script_provenance=origin)
                 else:
-                    record, scripts = import_prefab(snapshot, path)
+                    if operation == "wav":
+                        record, scripts = snapshot.import_asset(path, origin), ()
+                    else:
+                        record, scripts = import_prefab(snapshot, path)
                     additions = {key: item for key, item in snapshot.assets.items() if key not in before}
                     result = record, scripts, additions
             except Exception as exc:
@@ -402,7 +473,7 @@ class ProjectControls(QObject):
                 self.package_finished.emit(result, None)
 
         self.package_operation = operation
-        self.log(f"Starting prefab package {operation}.")
+        self.log("Importing PCM WAV." if operation == "wav" else f"Starting prefab package {operation}.")
         self.sync_controls()
         QThreadPool.globalInstance().start(QRunnable.create(run))
 
@@ -410,7 +481,8 @@ class ProjectControls(QObject):
         operation, self.package_operation = self.package_operation, None
         self.window.sync_controls()
         if error is not None:
-            self.error(f"Could not {operation} prefab package", error)
+            title = "Could not import WAV" if operation == "wav" else f"Could not {operation} prefab package"
+            self.error(title, error)
         elif operation == "export":
             self.log(f"Exported prefab package: {result}")
         else:
@@ -418,7 +490,8 @@ class ProjectControls(QObject):
             self.project.assets.update(additions)
             self.asset_dirty = True
             self.update_browser(record.id)
-            self.log(f"Imported prefab package: {record.name}.")
+            kind = "WAV" if operation == "wav" else "prefab package"
+            self.log(f"Imported {kind}: {record.name}.")
             if scripts:
                 self.log("Scripts require review before Play or export: " + ", ".join(scripts))
 
@@ -448,7 +521,7 @@ class ProjectControls(QObject):
 
     def activate_selected(self):
         record = self.selected_asset()
-        if record is None:
+        if record is None or self.window.viewport.playing:
             return
         if record.kind in {"model", "prefab"}:
             self.place(record.id)
@@ -474,6 +547,12 @@ class ProjectControls(QObject):
 
             winsound.PlaySound(None, winsound.SND_ASYNC)
             self.audio_playing = False
+
+    def copy_audio_reference(self):
+        asset = self.selected_asset()
+        if asset is not None and asset.kind == "audio":
+            QApplication.clipboard().setText(str(asset.id))
+            self.log(f"Copied audio asset ID for {asset.name}.")
 
     def material_dialog(self):
         entity_id = self.document.selection
@@ -527,7 +606,10 @@ class ProjectControls(QObject):
         if asset:
             origin = asset.provenance
             reusable = "\nReusable redistribution allowed" if origin.reusable else ""
-            self.details.setText(f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}{reusable}")
+            reference = f"\nAudio ID: {asset.id}" if asset.kind == "audio" else ""
+            self.details.setText(
+                f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}{reusable}{reference}"
+            )
         else:
             self.details.setText("Open or create a project to import assets." if self.project is None else "")
         self.sync_controls()
@@ -539,8 +621,9 @@ class ProjectControls(QObject):
         if self.package_operation is not None:
             self.new_action.setEnabled(False)
             self.open_action.setEnabled(False)
-        self.rename_action.setEnabled(enabled and self.project is not None)
+        self.settings_action.setEnabled(enabled and self.project is not None)
         self.import_button.setEnabled(enabled and self.project is not None and self.package_operation is None)
+        self.music_import.setEnabled(self.import_button.isEnabled())
         selected = self.document.selection
         self.prefab_button.setEnabled(enabled and self.project is not None and selected is not None)
         self.material_button.setEnabled(enabled and selected is not None and any(
@@ -552,6 +635,8 @@ class ProjectControls(QObject):
         self.package_export.setEnabled(package_enabled and asset is not None and asset.kind == "prefab")
         self.place_button.setText("Preview WAV" if asset is not None and asset.kind == "audio" else "Place")
         self.place_button.setEnabled(enabled and asset is not None and asset.kind in {"model", "prefab", "audio"})
+        self.stop_preview.setEnabled(enabled and self.project is not None)
+        self.copy_audio_id.setEnabled(enabled and asset is not None and asset.kind == "audio")
 
     def error(self, title, error):
         self.warn(error)

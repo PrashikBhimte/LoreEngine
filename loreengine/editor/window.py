@@ -424,6 +424,11 @@ class EditorWindow(QMainWindow):
                 return
             self.console.appendPlainText("Started isolated play.")
         else:
+            try:
+                self.viewport.preview.runtime.set_audio_paused(False)
+            except RuntimeError as exc:
+                self.projects.warn(exc)
+                return
             self.console.appendPlainText("Resumed play.")
         self.clock.start()
         self.timer.start()
@@ -435,6 +440,11 @@ class EditorWindow(QMainWindow):
 
     def pause(self):
         if self.timer.isActive():
+            try:
+                self.viewport.preview.runtime.set_audio_paused(True)
+            except RuntimeError as exc:
+                self.projects.warn(exc)
+                return
             self.timer.stop()
             self.console.appendPlainText("Paused play.")
             self.sync_controls()
@@ -448,7 +458,7 @@ class EditorWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self.projects.package_operation is not None:
-            self.statusBar().showMessage("Wait for the prefab package operation to finish before closing the editor.")
+            self.statusBar().showMessage("Wait for the asset operation to finish before closing the editor.")
             event.ignore()
             return
         if self.exporter.active():

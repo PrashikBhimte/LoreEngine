@@ -32,3 +32,7 @@ The local-test profile still bundles the wheel's Microsoft runtime files. The re
 
 - Ollama is a separate optional local installation. Its upstream application is MIT-licensed. [Ollama license](https://github.com/ollama/ollama/blob/main/LICENSE)
 - The supported model is qwen2.5-coder:1.5b, Q4_K_M. The Ollama catalog shows artifact d7372fd82851 and Apache-2.0. The upstream Qwen weights also declare Apache-2.0. Neither the model nor Ollama is bundled in LoreEngine. [Ollama model card](https://ollama.com/library/qwen2.5-coder:1.5b) · [Upstream weights](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct)
+
+## Stage 14 Windows audio
+
+The runtime loads Windows system XAudio2 2.9 from System32 through CPython's `ctypes`. Export inventory records this operating system component. The pinned Panda3D deploy wheel supplies `_ctypes.pyd` and its `libffi-8.dll` dependency. The packaged CPython 3.13.11 notice includes the libffi copyright and permissive terms. The Assets audition control uses Windows system WAV playback. [Microsoft XAudio2 versions](https://learn.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-versions) · [Windows SDK header](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/xaudio2.h)

@@ -5,6 +5,7 @@ import pytest
 
 from loreengine.assets.codec import decode_scene, encode_scene
 from loreengine.assets.project import MANIFEST, RECOVERY, Project, Provenance, validate_project_name
+from loreengine.assets.settings import ProjectSettings
 from loreengine.runtime.components import MaterialOverride, ModelAsset
 from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
@@ -12,6 +13,29 @@ from tools.stage03_fixture import generate, pyramid_data
 
 
 ORIGIN = Provenance("LoreEngine", "tools/stage03_fixture.py", "LoreEngine fixture license", "Redistribution allowed")
+
+
+def test_settings_recovery_validation_and_stale_scene_save(tmp_path):
+    project = Project.create(tmp_path / "music", make_demo_scene())
+    manifest = project.root / MANIFEST
+    original = json.loads(manifest.read_text(encoding="utf-8"))
+    del original["settings"]
+    manifest.write_text(json.dumps(original), encoding="utf-8")
+    stale = Project.open(project.root)
+    assert stale.settings == ProjectSettings()
+    project.settings = ProjectSettings("2.4.0-beta+local", "Author", "Publisher", "Line one\nLine two", 800, 600, True)
+    project.save(project.scene, recovery=True)
+    assert Project.open(project.root).settings == ProjectSettings()
+    project = Project.open(project.root, recover=True)
+    assert project.settings.fullscreen
+    assert project.settings.description == "Line one\nLine two"
+    project.save(project.scene)
+    stale.save(stale.scene)
+    assert Project.open(project.root).settings == project.settings == stale.settings
+    for settings in (None, {"version": "invalid"}, {"width": True}, {"height": 239}, {"fullscreen": 1}):
+        manifest.write_text(json.dumps(original | {"settings": settings}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            Project.open(project.root)
 
 
 def test_project_roundtrip_assets_materials_relocation_and_missing_file(tmp_path):

@@ -29,7 +29,10 @@ def main():
             raise ValueError("the staged game does not match its startup configuration")
         size = tuple(config["resolution"])
         sources = approved_room_sources(project, config["sources"])
-        logging.info("Starting %s at %d x %d", config["startup"], *size)
+        if project.settings.fullscreen:
+            logging.info("Starting %s in borderless fullscreen", config["startup"])
+        else:
+            logging.info("Starting %s at %d x %d", config["startup"], *size)
         if config["startup"] == "scene":
             with Runtime(project.scene, project=project, window_size=size, window_title=project.name) as runtime:
                 runtime.enable_scripts(project.scene, sources)

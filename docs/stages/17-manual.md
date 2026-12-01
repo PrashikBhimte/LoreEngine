@@ -16,7 +16,7 @@ Open the printed `project.json` through **Project → Open Project**. Create add
 
 ## M17-01 — Fullscreen and resolution recovery
 
-Open a standalone build with fresh player preferences. Verify fullscreen, switch to a lower resolution and windowed mode, then relaunch and verify persistence. Decline a further change by letting the timer expire and verify the last accepted mode returns.
+Open a standalone build with fresh player preferences on displays with different supported resolutions. Verify fullscreen and a supported startup resolution within the authored maximum on each display. Verify that the selectable resolutions respect that maximum. Switch to a lower resolution and windowed mode, then relaunch and verify persistence. Decline a further change by letting the timer expire and verify the last accepted mode returns.
 
 ## M17-02 — Audio and input controls
 

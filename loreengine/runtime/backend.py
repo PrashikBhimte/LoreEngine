@@ -25,6 +25,7 @@ from panda3d.core import (
     unloadPrcFile,
 )
 
+from .audio import AudioMixer
 from .components import (
     AmbientLight, Atmosphere, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
     TriggerBox,
@@ -60,8 +61,8 @@ class Runtime:
 
     def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
                  offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None,
-                 camera_controls: bool = True, window_size: tuple[int, int] = (1024, 720),
-                 window_title: str = "LoreEngine | Stage 01 — Core Runtime"):
+                 camera_controls: bool = True, window_size: tuple[int, int] | None = None,
+                 window_title: str = "LoreEngine | Stage 01 — Core Runtime", fullscreen: bool | None = None):
         self._base = None
         self._readback = None
         self._events = DirectObject()
@@ -77,7 +78,7 @@ class Runtime:
         self._contacts = set()
         self._overlaps = set()
         self._scripts = None
-        self._audio_playing = False
+        self._audio = AudioMixer()
         self._project = project
         self._warn = report_warning or LOG.warning
         self._bodies = []
@@ -95,7 +96,21 @@ class Runtime:
             if window or offscreen_size is not None:
                 props = WindowProperties()
                 props.setTitle(window_title)
-                props.setSize(*(offscreen_size or window_size))
+                defaults = project.settings if project is not None else None
+                size = offscreen_size or window_size or (defaults.resolution if defaults else (1024, 720))
+                if offscreen_size is None:
+                    props.setFullscreen(False)
+                    use_fullscreen = fullscreen if fullscreen is not None else bool(defaults and defaults.fullscreen)
+                    if use_fullscreen:
+                        # Borderless fullscreen keeps the desktop's display mode and refresh rate.
+                        self._base.makeDefaultPipe()
+                        size = self._base.pipe.getDisplayWidth(), self._base.pipe.getDisplayHeight()
+                        if min(size) <= 0:
+                            raise RuntimeError("Panda3D could not determine the fullscreen desktop size")
+                        props.setOrigin(0, 0)
+                        props.setUndecorated(True)
+                        props.setFixedSize(True)
+                props.setSize(*size)
                 output_type = "offscreen" if offscreen_size is not None else "onscreen"
                 if not self._base.openDefaultWindow(props=props, type=output_type):
                     raise RuntimeError("Panda3D could not open the runtime window")
@@ -359,14 +374,32 @@ class Runtime:
             light.setColor((*[channel * self._light_scale for channel in rgba[:3]], rgba[3]))
 
     def script_audio(self, asset_id, *, project=None):
-        project = self._project if project is None else project
-        if project is None or sys.platform != "win32":
-            raise RuntimeError("WAV audio requires a Windows project")
-        import winsound
+        self._play_audio(asset_id, "effects", project=project)
 
-        path = project.path(asset_id, "audio")
-        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        self._audio_playing = True
+    def play_music(self, asset_id, *, loop=True):
+        if type(loop) is not bool:
+            raise ValueError("Music loop must be a boolean.")
+        self._play_audio(asset_id, "music", loop=loop)
+
+    def stop_music(self):
+        self._audio.stop("music")
+
+    def set_audio_paused(self, paused: bool):
+        self._audio.set_paused(paused)
+
+    def set_audio_gain(self, bus, gain):
+        self._audio.set_gain(bus, gain)
+
+    def get_audio_gain(self, bus):
+        return self._audio.get_gain(bus)
+
+    def _play_audio(self, asset_id, bus, *, loop=False, project=None):
+        if self._base is None:
+            raise RuntimeError("runtime is closed")
+        project = self._project if project is None else project
+        if project is None:
+            raise RuntimeError("WAV audio requires a Windows project")
+        self._audio.play(project.path(asset_id, "audio"), bus, loop=loop)
 
     def _dispatch_contacts(self):
         collisions = set()
@@ -443,11 +476,7 @@ class Runtime:
     def close(self) -> None:
         self._frame_driver = None
         self.disable_scripts()
-        if self._audio_playing:
-            import winsound
-
-            winsound.PlaySound(None, winsound.SND_ASYNC)
-            self._audio_playing = False
+        self._audio.close()
         self._events.ignoreAll()
         self.input.clear()
         for ghost in self._ghosts.values():

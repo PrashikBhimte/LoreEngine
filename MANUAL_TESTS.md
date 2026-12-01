@@ -188,10 +188,13 @@ Approval (2026-11-30): "stage 13 is also approved"
 
 ## Stage 14 — Project settings and music authoring
 
-See the [draft Stage 14 manual guide](docs/stages/14-manual.md).
+See the [Stage 14 manual guide](docs/stages/14-manual.md).
 
-- [ ] M14-01 — Project settings persistence.
-- [ ] M14-02 — Music import and reviewed playback.
+- [x] M14-01 — Project settings persistence. | Actual: pass | Evidence: user confirmed 2026-12-01.
+- [x] M14-02 — Music import and reviewed playback. | Actual: pass on retest | Evidence: user confirmed all Stage 14 checks passed after the Pause and Resume fix, 2026-12-01.
+- [x] M14-03 — Initial settings and rename. | Actual: pass | Evidence: user confirmed all Stage 14 checks passed, 2026-12-01.
+
+Approval (2026-12-01): User approved Stage 14 conditional on the later plan covering fullscreen by default and player-selectable resolution within an authored maximum. Stage 17 covers this behavior.
 
 ## Stage 15 — Authored scenes and single-window loading
 

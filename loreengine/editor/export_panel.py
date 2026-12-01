@@ -48,8 +48,10 @@ class ExportControls(QObject):
             if window.story.graph is not None:
                 startup.addItem("Project story", "story")
                 startup.setCurrentIndex(startup.count() - 1)
-        width = QSpinBox(minimum=320, maximum=3840, value=1024)
-        height = QSpinBox(minimum=240, maximum=2160, value=720)
+        width = QSpinBox(minimum=320, maximum=3840, value=project.settings.width)
+        height = QSpinBox(minimum=240, maximum=2160, value=project.settings.height)
+        width.setEnabled(not project.settings.fullscreen)
+        height.setEnabled(not project.settings.fullscreen)
         destination = QLineEdit(placeholderText="Folder that will contain the export")
         icon = QLineEdit(placeholderText="Default application icon")
         choose_icon = QPushButton("Choose icon…")
@@ -63,7 +65,9 @@ class ExportControls(QObject):
         system_runtime = QCheckBox("Require Microsoft's x64 runtime on the target")
         choose = QPushButton("Browse…")
         choose.clicked.connect(lambda: self.choose_output(dialog, destination))
-        for label, control in (("Startup", startup), ("Width", width), ("Height", height),
+        mode = QLabel("Borderless fullscreen" if project.settings.fullscreen else "Windowed")
+        for label, control in (("Startup", startup), ("Display mode", mode),
+                               ("Windowed width", width), ("Windowed height", height),
                                ("Destination parent", destination), ("", choose),
                                ("Game folder and EXE", QLabel(f"{project.name} / {project.name}.exe")),
                                ("Game icon", icon), ("", choose_icon),

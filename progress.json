@@ -237,11 +237,18 @@
     {
       "id": 14,
       "name": "Project settings and music authoring",
-      "status": "pending",
+      "status": "approved",
       "plan": "docs/stages/14.md",
       "manual_guide": "docs/stages/14-manual.md",
-      "automated": "not_run",
-      "approval": "pending",
+      "manual": "pass",
+      "manual_passed": ["M14-01", "M14-02", "M14-03"],
+      "manual_follow_up": "User confirmed all three manual checks passed after the pause and Project Settings retest.",
+      "automated": "pass",
+      "automated_evidence": "Windows 11 x64 build 26300, CPython 3.13.7, PySide6 6.8.3, Panda3D 1.10.16. After the pause and project settings follow-up, full pytest exited 0 with 114 passed and 3 skipped in 141.51 seconds. Focused editor checks passed for native cursor pause and resume, initial settings and rename. Both relocated standalone modes ran reviewed XAudio2 calls. Earlier focused inventory and native gain probes also passed.",
+      "review": "complete",
+      "approval": "approved",
+      "approval_date": "2026-12-01",
+      "approval_text": "if yes, i approve this current stage",
       "blockers": []
     },
     {

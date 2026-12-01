@@ -8,13 +8,14 @@ import re
 import shutil
 import tempfile
 from uuid import UUID, uuid4
-import wave
 
 from loreengine.runtime.components import MaterialOverride, ModelAsset
 
 from .codec import decode_scene, encode_scene
 from .formats import KINDS, model_dependencies, read_texture_image
 from .paths import resolve_asset_path
+from .settings import ProjectSettings
+from .wav import read_pcm
 
 
 MANIFEST = "project.json"
@@ -110,12 +111,14 @@ class AssetRecord:
 
 
 class Project:
-    def __init__(self, root, scene_id, scene, records=(), *, name=None, project_id=None):
+    def __init__(self, root, scene_id, scene, records=(), *, name=None, project_id=None, settings=None):
         self.root = Path(root).resolve()
         self.scene_id = scene_id
         self._project_id = project_id if project_id is not None else scene_id
         self._name = validate_project_name(name) if name is not None else suggest_project_name(self.root)
         self.legacy = False
+        self.settings = ProjectSettings() if settings is None else settings
+        self._saved_settings = self.settings
         self.scene = scene
         self.assets = {}
         paths = set()
@@ -130,14 +133,14 @@ class Project:
             self.assets[record.id] = record
 
     @classmethod
-    def create(cls, root, scene, *, name=None):
+    def create(cls, root, scene, *, name=None, settings=None):
         if name is not None:
             validate_project_name(name)
         root = Path(root)
         root.mkdir(parents=True, exist_ok=True)
         if any(root.iterdir()):
             raise ValueError("choose an empty folder for the new project")
-        project = cls(root, uuid4(), scene, name=name, project_id=uuid4())
+        project = cls(root, uuid4(), scene, name=name, project_id=uuid4(), settings=settings)
         project.save(scene)
         return project
 
@@ -164,7 +167,10 @@ class Project:
                 if saved_scene_id != scene_id or (not legacy and project_id != saved_project_id):
                     raise ValueError("recovery file belongs to a different project")
                 name, project_id, legacy = saved_name, saved_project_id, saved["schema_version"] == 1
-            project = cls(root, scene_id, scene, records, name=name, project_id=project_id)
+            settings = cls._read_settings(saved if recover and "settings" not in data else data)
+            project = cls(root, scene_id, scene, records, name=name, project_id=project_id, settings=settings)
+            if recover:
+                project._saved_settings = cls._read_settings(saved)
             project.legacy = legacy
             return project
         except (AttributeError, KeyError, TypeError, RecursionError) as exc:
@@ -185,6 +191,23 @@ class Project:
     @property
     def name(self):
         return self._name
+
+    @property
+    def settings(self):
+        return self._settings
+
+    @settings.setter
+    def settings(self, value):
+        if not isinstance(value, ProjectSettings):
+            raise TypeError("project settings must be a ProjectSettings value")
+        self._settings = value
+
+    @staticmethod
+    def _read_settings(data):
+        try:
+            return ProjectSettings(**data.get("settings", {}))
+        except TypeError as exc:
+            raise ValueError("Malformed project settings.") from exc
 
     def _saved_manifest(self, manifest):
         data = read_json(manifest)
@@ -249,17 +272,28 @@ class Project:
         return messages
 
     def save(self, scene, *, recovery=False):
-        # A different editor session may have renamed the project since this one opened it.
+        # Preserve metadata changes made by another editor session.
         manifest = self.resolve(MANIFEST)
+        settings = self.settings
         if manifest.is_file():
-            self.refresh_identity()
+            data, name = self._saved_manifest(manifest)
+            self.legacy = name is None
+            if name is not None:
+                self._name = name
+            saved = self._read_settings(data)
+            if settings == self._saved_settings:
+                settings = saved
+            elif saved not in (self._saved_settings, settings):
+                raise ValueError("Project settings changed on disk. Reopen the project before editing them.")
         _atomic_json(self.resolve(RECOVERY if recovery else MANIFEST), {
             "schema_version": 2, "name": self.name, "project_id": self.project_id,
+            "settings": asdict(settings),
             "scene": encode_scene(scene, self.scene_id),
             "assets": [asdict(record) for record in self.assets.values()],
         })
         if not recovery:
             self.legacy = False
+            self.settings = self._saved_settings = settings
             self.scene = scene
             self.discard_recovery()
 
@@ -282,10 +316,6 @@ class Project:
             resources = model_dependencies(source)
         elif kind == "texture":
             read_texture_image(source)
-        else:
-            with wave.open(str(source), "rb") as audio:
-                if audio.getnframes() == 0:
-                    raise ValueError("WAV file has no audio frames")
         asset_id = uuid4()
         record = self._record(asset_id, source.stem, kind, source.name, provenance)
         destination = self.resolve(record.path)
@@ -308,6 +338,8 @@ class Project:
                 copied_model = bundle / source.name
                 model_dependencies(copied_model)
                 load_model(str(copied_model))
+            elif kind == "audio":
+                read_pcm(bundle / source.name, validate_only=True)
             bundle.rename(destination.parent)
         self.assets[asset_id] = record
         return record

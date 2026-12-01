@@ -1,5 +1,33 @@
 # Codex evidence log
 
+## Stage 14 approval — 2026-12-01
+
+The user confirmed all three Stage 14 manual checks passed and approved the stage conditional on later-stage coverage of adaptive fullscreen startup and player resolution controls. Stage 17 already planned fullscreen by default, hardware-supported resolutions, player display mode changes, remembered preferences and timed rollback. Its plan and manual guide now explicitly specify the project's maximum resolution and checks on different displays. Stage 14 is approved. Stage 15 remains pending. [Stage 17 plan](docs/stages/17.md)
+
+## Stage 14 pause and project settings retest — 2026-12-01
+
+- The user passed M14-01. For M14-02 they confirmed Stop silenced music and the other steps worked, and reported that Pause froze only the scene. Editor Pause and Resume now stop and restart the active native voices while preserving playback position. The regression confirmed both the native sample cursor and the simulation tick count stayed fixed during Pause and advanced on Resume.
+- Moved project naming into Project Settings and opened the same form during New Project. The first manifest saves initial settings. Renaming uses the existing project catalog and keeps its immediate persistence. The editor regression exercised duplicate-name rejection, initial persistence and rename through the dialog.
+- On Windows 11 x64, the focused run `.\.venv\Scripts\python.exe -m pytest -q tests/integration/test_editor.py -k 'settings or music_import' --tb=short` exited 0 with 3 passed. The full suite `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **114 passed and 3 skipped** in 141.51 seconds. The existing skips cover sandbox directory links, sandbox loopback and opt-in Ollama. Compilation and `git diff --check` passed. Reviewed native cursor handling, teardown, catalog validation and first-save persistence. M14-02 retest and M14-03 acceptance are pending. [Manual guide](docs/stages/14-manual.md)
+
+## Stage 14 manual handoff — 2026-12-01
+
+Authorized after Stage 13 approval. Implemented validated release metadata, per-project startup display defaults and WAV music authoring with reviewed SDK playback in editor Play and standalone. [Stage plan](docs/stages/14.md) · [Architecture decisions](docs/architecture/DECISIONS.md)
+
+### A14-01 — Project settings persistence
+
+The regression suite exercised Project Settings validation, per-project values, legacy defaults, autosave recovery, scene-only saves against newer metadata, and saved settings staged into a relocated Windows export. Windows returned an error for the initial exclusive fullscreen probe at 1920 × 1080. The implementation uses borderless fullscreen at the desktop resolution. The final native export tests passed at the saved windowed 960 × 640 size and in fullscreen without a title bar at the current desktop size.
+
+### A14-02 — Music import and reviewed playback
+
+The editor test exercised WAV import, truncation rejection and cleanup, audition, clipboard UUID, approved Play, timed stop, restart and runtime teardown. Relocated EXEs ran approved playback, gain and stop calls with a restricted PATH and no Python environment variables. A native XAudio2 probe confirmed both voices advanced samples and exposed the requested master, music and effects gains. The pinned-wheel inventory recheck ran `.\.venv\Scripts\python.exe -m pytest -q tests/integration/test_export.py -k default-icon --tb=short --basetemp <scratch>` and exited 0 with 1 passed in 37.90 seconds. The resulting SBOM recorded XAudio2 as a Windows system component and identified bundled libffi from the pinned wheel. The packaged CPython notice included the libffi terms.
+
+### Regression and review
+
+On Windows 11 x64 build 26300 with CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **113 passed and 3 skipped** in 132.58 seconds. The skips were sandbox directory-link creation, sandbox loopback and opt-in live Ollama. Compilation, `pip check`, the fixture generation command and `git diff --check` passed.
+
+Reviewed compatibility, project paths and save order, WAV validation and worker publication, trusted script entry points, native buffer lifetime and teardown, and packaged notices under [REVIEW.md](REVIEW.md). Buffered playback has a 64 MiB PCM limit per track. No unresolved critical implementation blocker remains. Audible verification and manual approval remain pending. [Manual guide](docs/stages/14-manual.md)
+
 ## Stage 13 approval — 2026-11-30
 
 - The user confirmed that the unified picker imported the GLB fixture, passed M13-03, approved Stage 13 and authorized its Git commit. All three manual checks passed. Review is complete and the final full automated run passed 110 tests with three recorded skips.
