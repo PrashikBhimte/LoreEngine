@@ -208,11 +208,13 @@ Approval (2026-12-01): "also I approve this stage"
 
 ## Stage 16 — Game menus, openings and save slots
 
-See the [draft Stage 16 manual guide](docs/stages/16-manual.md).
+See the [Stage 16 manual guide](docs/stages/16-manual.md).
 
-- [ ] M16-01 — Author and preview game screens.
-- [ ] M16-02 — Save, autosave and reload.
-- [ ] M16-03 — Navigate and quit.
+- [x] M16-01 — Author and preview game screens. | Actual: pass | Evidence: user confirmed 2026-12-01.
+- [x] M16-02 — Save, autosave and reload. | Actual: pass | Evidence: user confirmed 2026-12-01.
+- [x] M16-03 — Navigate and quit. | Actual: pass | Evidence: user confirmed 2026-12-01.
+
+Approval (2026-12-01): "all the test are passed, from the stage 16, i approve this stage"
 
 ## Stage 17 — In-game display, audio and controls
 

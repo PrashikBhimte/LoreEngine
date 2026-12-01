@@ -141,17 +141,18 @@ class Story:
         if self.node["kind"] == "event" and name in self.node["events"]:
             self._enter(self.node["events"][name])
 
-    def advance(self, elapsed, *, stop_at_scene_change=False):
+    def advance(self, elapsed, *, stop_at_scene_change=False, stop_at_chapter_change=False):
         if not isfinite(elapsed) or elapsed < 0:
             raise ValueError("invalid story step")
-        scene = self.scene
+        scene, chapter = self.scene, self.chapter
         while self.remaining is not None:
             if elapsed + 1e-12 < self.remaining:
                 self.remaining -= elapsed
                 return
             elapsed = max(0, elapsed - self.remaining)
             self._enter(self.node["next"])
-            if "sequence" in self.node or (stop_at_scene_change and self.scene != scene):
+            if ("sequence" in self.node or (stop_at_scene_change and self.scene != scene)
+                    or (stop_at_chapter_change and self.chapter != chapter)):
                 return
 
     def choices(self):

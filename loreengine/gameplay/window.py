@@ -33,11 +33,14 @@ class GameWindow:
             self.events.accept(f"{key}-up", self.runtime.input.release, [key])
         self.events.accept("e", self._use)
         self.events.accept("f", self._flash)
-        self.events.accept("escape", game.escape)
+        self.events.accept("escape", self._escape)
         self.events.accept("q", self._quit_paused)
         self.events.accept("window-event", self._focus)
         self.runtime.set_frame_driver(self.update)
         self.refresh()
+
+    def _escape(self):
+        self.game.escape()
 
     def _text(self, text, pos, scale, color="light", parent=None):
         return OnscreenText(

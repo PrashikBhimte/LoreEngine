@@ -196,13 +196,20 @@ class RoomSession:
         if self.note_open:
             self.note_open = False
         else:
-            self.paused = not self.paused
+            self.set_paused(not self.paused)
+            return
+        self._clear_motion()
+
+    def set_paused(self, paused):
+        self.runtime.set_audio_paused(paused)
+        self.paused = paused
         self._clear_motion()
 
     def lose_focus(self):
         if not self.note_open:
-            self.paused = True
-        self._clear_motion()
+            self.set_paused(True)
+        else:
+            self._clear_motion()
 
     def update(self, seconds):
         if self.paused or self.note_open:

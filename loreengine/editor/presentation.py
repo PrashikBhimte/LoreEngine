@@ -1,0 +1,97 @@
+"""Editor for the saved presentation used by Project Story."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QPlainTextEdit, QTabWidget,
+    QVBoxLayout, QWidget,
+)
+
+from loreengine.assets.presentation import Presentation, SCREENS
+
+
+class PresentationDialog(QDialog):
+    def __init__(self, parent, project, current):
+        super().__init__(parent)
+        self.setWindowTitle("Game Presentation")
+        self.resize(620, 470)
+        self.project = project
+        self.value = current
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        self.choices = {}
+        self.opening = QCheckBox("Show the opening before the main menu")
+        self.opening.setChecked(current.opening_enabled)
+        textures = sorted((item for item in project.assets.values() if item.kind == "texture"),
+                          key=lambda item: (item.name.casefold(), item.path))
+        for screen in SCREENS:
+            form = self.tab(screen.capitalize())
+            if screen == "opening":
+                form.addRow(self.opening)
+            title = QLineEdit(getattr(current, f"{screen}_title"))
+            title.setMaxLength(80)
+            title.setPlaceholderText("Loading scene" if screen == "loading" else project.name)
+            copy = QPlainTextEdit(getattr(current, f"{screen}_text"))
+            if screen == "loading":
+                copy.setPlaceholderText("Up to 160 characters on three lines")
+            art = QComboBox()
+            art.addItem("No artwork", None)
+            for item in textures:
+                art.addItem(item.name, str(item.id))
+                art.setItemData(art.count() - 1, item.path, Qt.ItemDataRole.ToolTipRole)
+            selected = getattr(current, f"{screen}_art")
+            index = art.findData(str(selected)) if selected is not None else 0
+            if index < 0:
+                art.addItem(f"Missing texture ({selected})", str(selected))
+                index = art.count() - 1
+            art.setCurrentIndex(index)
+            form.addRow("Title", title)
+            form.addRow("Text", copy)
+            form.addRow("Artwork", art)
+            self.choices[screen] = title, copy, art
+        self.details = {}
+        for label in ("About", "Credits", "Licenses"):
+            form = self.tab(label)
+            copy = QPlainTextEdit(getattr(current, label.lower()))
+            form.addRow(f"{label} text", copy)
+            self.details[label.lower()] = copy
+            if label == "Licenses":
+                self.notices = QPlainTextEdit("\n".join(current.notices))
+                self.notices.setPlaceholderText("One filename per line from the project's notices folder")
+                form.addRow("Local notice files", self.notices)
+        form = self.tab("Save Slots")
+        self.autosave = QComboBox()
+        self.autosave.addItem("Off", "off")
+        self.autosave.addItem("Chapter entry", "chapter_entry")
+        self.autosave.setCurrentIndex(self.autosave.findData(current.autosave))
+        form.addRow("Autosave", self.autosave)
+        self.error = QLabel()
+        self.error.setTextFormat(Qt.TextFormat.PlainText)
+        self.error.setWordWrap(True)
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.apply)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def tab(self, title):
+        page = QWidget()
+        self.tabs.addTab(page, title)
+        return QFormLayout(page)
+
+    def apply(self):
+        fields = {name: editor.toPlainText() for name, editor in self.details.items()}
+        for screen, (title, copy, art) in self.choices.items():
+            fields[f"{screen}_title"] = title.text()
+            fields[f"{screen}_text"] = copy.toPlainText()
+            fields[f"{screen}_art"] = art.currentData()
+        try:
+            value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
+                                 notices=tuple(line.strip() for line in self.notices.toPlainText().splitlines()
+                                               if line.strip()), **fields)
+            value.resources(self.project, decode_art=False)
+        except (OSError, ValueError) as exc:
+            self.error.setText(str(exc))
+            return
+        self.value = value
+        self.accept()

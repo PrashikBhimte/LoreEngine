@@ -28,7 +28,8 @@ def main():
         else:
             logging.info("Starting %s at %d x %d", startup, *size)
         source = GameSource(startup, root=root / "game", approvals=config["sources"], save_dir=data,
-                            cue_root=None if startup == "scene" else root / "cues", identity=(scene_id, project_id))
+                            cue_root=None if startup == "scene" else root / "cues", identity=(scene_id, project_id),
+                            menus=True, notice_root=root / "licenses")
         run_game(source, window_title=config["title"], window_size=size, fullscreen=config["fullscreen"])
     except Exception:
         logging.exception("Standalone startup or gameplay failed")

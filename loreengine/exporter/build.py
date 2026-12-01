@@ -17,6 +17,7 @@ from zipfile import ZipFile
 from panda3d.core import PNMImage, StringStream
 
 from loreengine.assets.formats import model_dependencies
+from loreengine.assets.presentation import PRESENTATION, Presentation
 from loreengine.assets.project import Project, _atomic_json, read_json
 from loreengine.gameplay.room import is_room_scene, make_room, prepare_audio
 from loreengine.gameplay.scenes import approved_room_sources, playback_scenes, project_graph, validate_camera
@@ -51,6 +52,8 @@ def preflight(root, startup, resolution, approvals):
     if startup == "room" and not is_room_scene(project.scene):
         raise ValueError("room startup needs the first-person room project")
     graph = project_graph(project, read_json(project.resolve("story.json"))) if startup == "story" else None
+    if startup == "story":
+        Presentation.read(project).resources(project)
     scenes = playback_scenes(project, startup, graph)
     validate_camera(scenes[0], "The startup project")
     messages = project.diagnostics(scenes[0])
@@ -85,6 +88,15 @@ def stage_project(project, sources, startup, resolution, output):
         target = staged.resolve("story.json")
         shutil.copyfile(project.resolve("story.json"), target)
         graph = project_graph(staged, read_json(target))
+        presentation = Presentation.read(project)
+        if project.resolve(PRESENTATION).is_file():
+            presentation.write(staged)
+        for name in presentation.notices:
+            relative = f"notices/{name}"
+            target = staged.resolve(relative)
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(project.resolve(relative), target)
+        presentation.resources(staged)
     for relative, source in sources.items():
         target = staged.resolve(relative)
         target.parent.mkdir(parents=True, exist_ok=True)

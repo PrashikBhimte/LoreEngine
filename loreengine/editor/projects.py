@@ -15,11 +15,13 @@ from PySide6.QtWidgets import (
 
 from loreengine.assets.codec import decode_scene
 from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, export_prefab, import_prefab, prefab_dependencies
+from loreengine.assets.presentation import Presentation
 from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
 from loreengine.assets.settings import ProjectSettings
 from loreengine.runtime.components import BoxMesh, Camera, MaterialOverride, ModelAsset
 from loreengine.runtime.scene import Scene, Transform
 
+from .presentation import PresentationDialog
 from .project_catalog import ProjectCatalog
 from .viewport import ASSET_MIME
 
@@ -67,6 +69,7 @@ class ProjectControls(QObject):
         self.settings = settings
         self.catalog = ProjectCatalog(settings)
         self.asset_dirty = False
+        self.presentation_draft = None
         self.audio_playing = False
         self.package_operation = None
         self.package_finished.connect(self.finish_package)
@@ -79,7 +82,9 @@ class ProjectControls(QObject):
         self.open_action = window._action("Open Project…", self.open_dialog, QKeySequence.StandardKey.Open)
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
         self.settings_action = window._action("Project Settings…", self.settings_dialog)
-        menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action])
+        self.presentation_action = window._action("Game Presentation…", self.presentation_dialog)
+        menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action,
+                         self.presentation_action])
         self.scenes_menu = QMenu("Scenes", menu)
         menu.addMenu(self.scenes_menu)
         self.scenes_menu.aboutToShow.connect(self.refresh_scenes)
@@ -145,7 +150,7 @@ class ProjectControls(QObject):
         self.log(f"Warning: {message}")
 
     def dirty(self):
-        return self.asset_dirty or not self.document.history.isClean()
+        return self.asset_dirty or self.presentation_draft is not None or not self.document.history.isClean()
 
     def confirm_leave(self):
         if self.project is None or not self.dirty():
@@ -168,6 +173,7 @@ class ProjectControls(QObject):
 
     def set_project(self, project, *, recovered=False):
         self.stop_audio()
+        self.presentation_draft = None
         self.document.open_project(project)
         self.update_title()
         self.window.story.open(project)
@@ -361,6 +367,19 @@ class ProjectControls(QObject):
         except (OSError, ValueError) as exc:
             self.error("Could not open project", exc)
 
+    def presentation_dialog(self):
+        if self.project is None:
+            return
+        try:
+            base, current = self.presentation_draft or (Presentation.read(self.project), None)
+        except (OSError, ValueError) as exc:
+            self.error("Could not open Game Presentation", exc)
+            return
+        dialog = PresentationDialog(self.window, self.project, current or base)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.presentation_draft = (base, dialog.value) if dialog.value != base else None
+            self.window.sync_controls()
+
     def _open_path(self, root):
         project = Project.open(root)
         if not self.confirm_leave():
@@ -408,12 +427,19 @@ class ProjectControls(QObject):
     def save_current(self):
         try:
             with self.catalog.edit():
+                if self.presentation_draft is not None:
+                    base, updated = self.presentation_draft
+                    if Presentation.read(self.project) not in (base, updated):
+                        raise ValueError("Game Presentation changed on disk. Reopen the project before editing it.")
                 self.project.save(self.document.scene, scene_id=self.document.scene_id)
                 self.window.story.save()
+                if self.presentation_draft is not None:
+                    updated.write(self.project)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.error("Could not save project", exc)
             return False
         self.asset_dirty = False
+        self.presentation_draft = None
         self.update_title()
         self.document.history.setClean()
         self.window.story.validate()
@@ -683,6 +709,7 @@ class ProjectControls(QObject):
             self.new_action.setEnabled(False)
             self.open_action.setEnabled(False)
         self.settings_action.setEnabled(enabled and self.project is not None)
+        self.presentation_action.setEnabled(enabled and self.project is not None)
         self.scenes_menu.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.import_button.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.music_import.setEnabled(self.import_button.isEnabled())

@@ -15,6 +15,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QSpinBox
 
+from loreengine.assets.presentation import Presentation
 from loreengine.assets.project import Project, Provenance, read_json
 from loreengine.assets.settings import ProjectSettings
 from loreengine.exporter.build import PANDA_WHEEL, WHEEL_DIR, build, review_payload
@@ -27,6 +28,7 @@ from loreengine.runtime.components import ModelAsset, ScriptBinding
 from loreengine.sdk.source import read_source
 from tools.stage03_fixture import generate
 from tools.stage10_demo import create as create_last_room
+from tools.stage16_fixture import make_fixture
 
 
 def find_windows(pid):
@@ -53,6 +55,19 @@ def press_windows_key(handle, key):
     scan = user32.MapVirtualKeyW(key, 0) << 16
     assert user32.PostMessageW(handle, 0x0100, key, scan | 1)
     assert user32.PostMessageW(handle, 0x0101, key, scan | 0xC0000001)
+
+
+def wait_for_game_log(process, log, title, message):
+    end = monotonic() + 20
+    details = ""
+    while monotonic() < end and process.poll() is None:
+        handle = next((hwnd for hwnd, text in find_windows(process.pid) if text == title), None)
+        if log.is_file():
+            details = log.read_text(encoding="utf-8")
+        if handle and message in details:
+            return handle
+        sleep(0.1)
+    pytest.fail(f"Expected {message!r} in the native game window.\n{details}")
 
 
 def test_editor_runs_export_preflight_in_child(tmp_path):
@@ -225,15 +240,10 @@ class Script(Behaviour):
         assert "game-icon.png" not in names
     process = subprocess.Popen([str(exe)], cwd=unrelated, env=env)
     try:
-        handle = None
-        end = monotonic() + 20
-        while monotonic() < end and process.poll() is None:
-            handle = next((hwnd for hwnd, title in find_windows(process.pid) if title == project.name), None)
-            if handle and log.exists() and "Loaded scene Maintenance" in log.read_text(encoding="utf-8"):
-                break
-            sleep(0.1)
-        details = log.read_text(encoding="utf-8") if log.exists() else "No runtime log"
-        assert handle is not None, (find_windows(process.pid), details)
+        handle = wait_for_game_log(process, log, project.name, "Opened main menu")
+        press_windows_key(handle, 0x0D)
+        assert wait_for_game_log(process, log, project.name, "Loaded scene Maintenance") == handle
+        details = log.read_text(encoding="utf-8")
         startup = "Starting story in borderless fullscreen" if custom_icon else "Starting story at 960 x 640"
         assert startup in details
         assert "Started runtime" in details
@@ -266,6 +276,59 @@ class Script(Behaviour):
             assert details.count(message) >= count, details
             assert find_windows(process.pid) == [(handle, project.name)]
         assert ctypes.windll.user32.PostMessageW(handle, 0x0010, 0, 0)
+        assert process.wait(timeout=10) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a relocated Windows EXE requires Windows")
+def test_stage16_relocated_story_export_presentation_and_menu(tmp_path):
+    wheel = WHEEL_DIR / PANDA_WHEEL
+    if not wheel.is_file():
+        pytest.skip("cache the pinned Windows Panda3D wheel before running the freezer test")
+    project = make_fixture(tmp_path)
+    origin = Provenance("LoreEngine", "tools/stage16_fixture.py", "Fixture notice", "Redistribution allowed")
+    art = {}
+    for screen in ("opening", "menu", "loading"):
+        art[f"{screen}_art"] = project.import_asset(tmp_path / "artwork" / f"{screen}.png", origin).id
+    project.save(project.scene)
+    presentation = Presentation(opening_enabled=True, menu_title="Authored title",
+                                notices=("fixture-notice.txt",), **art)
+    presentation.write(project)
+    target = build(project.root, tmp_path / "exports", startup="story", output_parent=True)
+    target = target.rename(tmp_path / "relocated game")
+    game_project = Project.open(target / "game")
+    assert presentation == Presentation.read(game_project)
+    for asset_id in art.values():
+        assert game_project.assets[asset_id].provenance == origin
+        assert game_project.path(asset_id, "texture").is_file()
+    assert (target / "game/notices/fixture-notice.txt").is_file()
+    assert (target / "licenses/Panda3D-LICENSE.txt").is_file()
+    assert (target / "licenses/asset-credits.json").is_file()
+    inventory = {row["path"] for row in read_json(target / "sbom.json")["files"]}
+    assert {"game/presentation.json", "game/notices/fixture-notice.txt"} <= inventory
+
+    system = Path(os.environ["SystemRoot"])
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
+    player_data = tmp_path / "player data"
+    env.update(PATH=str(system / "System32"), LOCALAPPDATA=str(player_data))
+    log = player_data / "LoreEngine" / str(project.project_id) / "runtime.log"
+    exe = target / f"{project.name}.exe"
+    process = subprocess.Popen([str(exe)], cwd=tmp_path, env=env)
+    try:
+        handle = wait_for_game_log(process, log, project.name, "Opened game opening")
+        assert "Loaded scene Maintenance" not in log.read_text(encoding="utf-8")
+        press_windows_key(handle, 0x0D)
+        assert wait_for_game_log(process, log, project.name, "Opened main menu") == handle
+        assert "Loaded scene Maintenance" not in log.read_text(encoding="utf-8")
+        press_windows_key(handle, 0x0D)
+        assert wait_for_game_log(process, log, project.name, "Loaded scene Maintenance") == handle
+        assert find_windows(process.pid) == [(handle, project.name)]
+        press_windows_key(handle, 0x1B)
+        press_windows_key(handle, 0x26)  # Wrap focus from Resume to Quit.
+        press_windows_key(handle, 0x0D)
         assert process.wait(timeout=10) == 0
     finally:
         if process.poll() is None:

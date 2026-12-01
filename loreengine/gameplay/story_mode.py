@@ -40,13 +40,14 @@ def validate_room(story, room, *, authored=False):
     return room
 
 
-def load_slot(slot, *, checkpoint=False, authored=False):
-    story, room = slot.read(checkpoint=checkpoint)
+def load_slot(slot, *, checkpoint=False, authored=False, slot_id=None):
+    story, room = slot.read(checkpoint=checkpoint, slot_id=slot_id)
     return story, validate_room(story, room, authored=authored)
 
 
 class StoryWindow(GameWindow):
-    def __init__(self, game, story, slot, *, debug=False, managed=False, authored=False):
+    def __init__(self, game, story, slot, *, debug=False, managed=False, authored=False,
+                 chapter_autosave=False, menus=None):
         self.story, self.slot = story, slot
         self.pending = None
         self.notice = ""
@@ -55,6 +56,7 @@ class StoryWindow(GameWindow):
         self.debug = debug
         self.managed = managed
         self.authored = authored
+        self.chapter_autosave, self.menus = chapter_autosave, menus
         self._last_debug = None
         self._next_debug = 0
         self._entry = None
@@ -69,7 +71,7 @@ class StoryWindow(GameWindow):
         self.help.setText("WASD Walk   E Interact   F Light   Esc Pause   F5 Save   F9 Load   F8 Checkpoint")
         for number in range(1, 10):
             self.events.accept(str(number), self.choose, [number - 1])
-        self.events.accept("f5", self.save)
+        self.events.accept("f5", self.quick_save)
         self.events.accept("f9", self.load)
         self.events.accept("f8", self.load, [True])
         self._story_widgets_ready = True
@@ -80,7 +82,7 @@ class StoryWindow(GameWindow):
         return super().blocked() or self.track is not None or self.story.node["kind"] in {"choice", "ending"}
 
     def _press(self, key):
-        if key == "s" and self._foreground and self.game.paused and not self.game.note_open:
+        if key == "s" and self.menus is None and self._foreground and self.game.paused and not self.game.note_open:
             self.save()
         else:
             super()._press(key)
@@ -121,6 +123,8 @@ class StoryWindow(GameWindow):
                 print(f"LORE_STORY {line}", flush=True)
 
     def _quit_paused(self):
+        if self.menus is not None:
+            return
         if self.story.node["kind"] == "ending":
             self.runtime.request_stop()
         else:
@@ -131,13 +135,13 @@ class StoryWindow(GameWindow):
             return
         chapter, scene = self.story.chapter, self.story.scene
         was_blocked = self.blocked()
-        self.story.advance(elapsed, stop_at_scene_change=True)
-        if self.story.scene == scene:
+        self.story.advance(elapsed, stop_at_chapter_change=True)
+        if self.story.chapter == chapter:
             for event in self.game.events[self._event_offset:]:
+                self._event_offset += 1
                 self.story.event(event)
-                if self.story.scene != scene:
+                if self.story.chapter != chapter:
                     break
-        self._event_offset = len(self.game.events)
         if not was_blocked and self.blocked():
             self.game._clear_motion()
         self._transition(chapter, scene)
@@ -151,7 +155,20 @@ class StoryWindow(GameWindow):
             if not self.managed:
                 self.runtime.request_stop()
         elif self.story.chapter != chapter:
-            self.save(checkpoint=True, sync=False)
+            self.record_chapter_entry()
+
+    def record_chapter_entry(self):
+        checkpoint_ok = self.save(checkpoint=True, sync=False)
+        if self.chapter_autosave:
+            autosave_ok = self.save(slot_id="autosave", sync=False)
+            if not checkpoint_ok and autosave_ok:
+                self.notice = "Autosaved. Could not write checkpoint."
+
+    def _escape(self):
+        if self.menus is None or self.game.note_open:
+            super()._escape()
+        else:
+            self.menus.pause_back()
 
     def update(self, seconds):
         ticks = self.runtime.simulation_ticks
@@ -164,7 +181,7 @@ class StoryWindow(GameWindow):
                     self._end_sequence()
                 else:
                     self._sample_sequence()
-        else:
+        elif not super().blocked():
             self._sync((self.runtime.simulation_ticks - ticks) * FIXED_STEP)
             self._sync_sequence()
         self.refresh()
@@ -181,20 +198,29 @@ class StoryWindow(GameWindow):
             self._sync_sequence()
             self.refresh()
 
-    def save(self, checkpoint=False, sync=True):
+    def quick_save(self):
+        if self.menus is None or not self.game.paused:
+            self.save()
+
+    def save(self, checkpoint=False, sync=True, *, slot_id=None):
         if sync and self.track is None:
             self._sync()
             self._sync_sequence()
         if self.pending is not None:
-            return
+            return False
+        label = "checkpoint" if checkpoint else "autosave" if slot_id == "autosave" else "manual save"
         try:
-            self.slot.write(self.story, self.game.snapshot(), checkpoint=checkpoint)
-            self.notice = "Checkpoint recorded" if checkpoint else "Story saved"
+            self.slot.write(self.story, self.game.snapshot(), checkpoint=checkpoint, slot_id=slot_id)
+            self.notice = "Checkpoint recorded" if checkpoint else "Autosaved" if slot_id == "autosave" else "Story saved"
+            return True
         except (OSError, ValueError) as exc:
-            LOG.warning("Could not write %s: %s", self.slot.path(checkpoint), exc)
-            self.notice = "Could not write checkpoint." if checkpoint else "Could not write manual save."
+            LOG.warning("Could not write %s: %s", self.slot.path(checkpoint, slot_id=slot_id), exc)
+            self.notice = f"Could not write {label}."
+            return False
 
     def load(self, checkpoint=False):
+        if self.menus is not None and self.game.paused:
+            return
         try:
             story, room = load_slot(self.slot, checkpoint=checkpoint, authored=self.authored)
         except FileNotFoundError:
@@ -237,7 +263,8 @@ class StoryWindow(GameWindow):
             lines.extend(f"{number}  {label}" for number, (_, label) in enumerate(story.choices(), 1))
         else:
             self._show_text(self.modal_title, story.node["title"])
-            lines = [story.node.get("subtitle", ""), "", "Q Quit    F9 Load    F8 Checkpoint"]
+            controls = "Esc Menu" if self.menus is not None else "Q Quit"
+            lines = [story.node.get("subtitle", ""), "", f"{controls}    F9 Load    F8 Checkpoint"]
         self._show_text(self.modal_text, "\n".join(lines))
 
     def close(self):

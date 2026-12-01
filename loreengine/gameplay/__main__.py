@@ -79,7 +79,8 @@ def main():
         audio, cues = prepare_audio(Path(temporary), make_room())
         source = GameSource("story" if args.story is not None else "room", root=root, approvals=approvals,
                             save_dir=args.save_dir, graph=graph, resume=args.resume, audio=audio, cues=cues,
-                            identity=identity)
+                            identity=identity, menus=True,
+                            notice_root=Path(__file__).resolve().parents[2] / "licenses")
         run_game(source, debug=args.debug_story, window_title=name, window_size=size, fullscreen=fullscreen)
 
 

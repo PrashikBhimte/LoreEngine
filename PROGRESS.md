@@ -1,5 +1,22 @@
 # Codex evidence log
 
+## Stage 16 approval — 2026-12-01
+
+The user confirmed M16-01 through M16-03 passed, approved Stage 16 and authorized the Git checkpoint. Used the recorded Stage 16 automated evidence.
+
+
+## Stage 16 manual handoff — 2026-12-01
+
+- **A16-01:** Saved an authored opening, menu, loading screen, local notice and autosave setting through the Qt editor. Reopened the project and confirmed the saved values and default behavior for a project without presentation data. A missing local notice was diagnosed in the editor, and missing artwork was diagnosed in preview preparation and export preflight.
+- **A16-02:** Exercised the opening, native menus, loading artwork, pause, resume and teardown. Verified numbered slot writes and overwrite cancellation, preservation of a previous save after a failed JSON write, corruption and incompatibility isolation, F5/F8/F9 state restoration, autosave policies, and retry after restoring a missing Dispatch asset. The native window handle stayed the same.
+- **A16-03:** Built and relocated a Project Story Windows EXE. Verified the staged artwork, provenance and local and engine notices. With a system-only PATH and no Python environment variables, used native keyboard messages to continue through the opening and main menu, enter Maintenance and quit from Pause with exit code 0.
+- Focused command: `.\.venv\Scripts\python.exe -m pytest -q --tb=short --basetemp $check tests/integration/test_stage16.py tests/integration/test_export.py::test_stage16_relocated_story_export_presentation_and_menu`, with `$check` set to a fresh directory under `build`. Windows 11 x64 build 26300, CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16. Exit 0, **3 passed in 74.33 seconds**. Verified the fixture generator separately with the setup command in the manual guide.
+- Reviewed the active diff for save compatibility, scene and native UI teardown, trusted script approvals, asset paths and export contents. The stage adds no dependencies and preserves quick saves and chapter checkpoints at their existing paths. The user's manual checks cover physical navigation, visual appearance, audible pause and Windows file associations. Prior stage gates are outside the focused run. [Stage 16 manual guide](docs/stages/16-manual.md)
+
+## Stage 16 plan — 2026-12-01
+
+Recorded Stage 15 checkpoint `8919df6` and completed the Stage 16 plan. It covers the single-window menu lifecycle, authored presentation and shipped notices, three manual save slots, an autosave slot, legacy saves, and failure recovery. The draft guide describes the planned fixture, controls and Windows checks. Stage 16 implementation is pending. [Implementation plan](docs/stages/16.md) · [Draft manual guide](docs/stages/16-manual.md)
+
 ## Stage 15 approval — 2026-12-01
 
 The user confirmed M15-02 and M15-03 passed after the save and export follow-ups. With the prior M15-01 pass, all three manual checks are accepted. The user explicitly approved Stage 15 and authorized the Git checkpoint titled “Complete Stage 15 authored scenes and single-window loading.” [Manual acceptance](MANUAL_TESTS.md#stage-15--authored-scenes-and-single-window-loading)

@@ -15,9 +15,11 @@ from loreengine.narrative.story import Story
 from loreengine.runtime.components import ScriptBinding
 from loreengine.runtime.scene import Scene
 
+from .menu import BACKGROUND, PANEL, ScreenArt
 from .room import DOOR, SPAWN, is_room_scene
 from .scenes import SCENES, approved_room_sources, migrate_legacy_rooms, project_graph, story_scenes, validate_camera
 from .session import RoomSession
+from .story_menus import StoryMenus, prepare_menus
 from .story_mode import StoryWindow, load_slot
 from .window import GameWindow
 
@@ -25,6 +27,7 @@ from .window import GameWindow
 LOG = logging.getLogger(__name__)
 ENTITIES_PER_FRAME = 8
 BUILD_BUDGET = 0.004
+ART_PREVIEW_SECONDS = 0.35
 
 
 @dataclass(frozen=True)
@@ -44,24 +47,37 @@ class PreparedScene:
 
 class GameSource:
     def __init__(self, startup, *, root=None, approvals=None, save_dir=None, graph=None, resume=False,
-                 audio=None, cues=None, cue_root=None, identity=None):
+                 audio=None, cues=None, cue_root=None, identity=None, menus=False, notice_root=None):
         self.startup, self.root, self.approvals = startup, root, approvals or {}
         self.save_dir, self.graph, self.resume = save_dir, graph, resume
         self.audio, self.cues, self.cue_root = audio, cues, cue_root
         self.identity = identity
+        self.menus = menus and root is not None and startup == "story"
+        self.notice_root = notice_root
 
-    def prepare(self, request):
+    def open_project(self):
         project = Project.open(self.root) if self.root is not None else None
         if self.identity is not None and (project.scene_id, project.project_id) != self.identity:
             raise ValueError("The game project does not match its startup configuration.")
+        return project
+
+    def open_slot(self, project):
+        graph = self.graph if project is None else project_graph(project, read_json(project.resolve("story.json")))
+        for warning in graph.warnings:
+            LOG.warning("%s", warning)
+        return StorySlot(self.save_dir, graph)
+
+    def prepare_menu(self):
+        project = self.open_project()
+        return prepare_menus(project, self.open_slot(project), self.notice_root)
+
+    def prepare(self, request):
+        project = self.open_project()
         story, slot, saved, checkpoint = None, None, None, False
         if self.startup == "story":
             if request is None:
-                graph = self.graph if project is None else project_graph(project, read_json(project.resolve("story.json")))
-                for warning in graph.warnings:
-                    LOG.warning("%s", warning)
-                slot = StorySlot(self.save_dir, graph)
-                story = Story(graph)
+                slot = self.open_slot(project)
+                story = Story(slot.graph)
                 if self.resume:
                     try:
                         story, saved = load_slot(slot, authored=project is not None)
@@ -113,27 +129,66 @@ class LoadingGame:
         self.future = self.builder = self.prepared = None
         self.request = None
         self.failed = False
-        self.overlay = DirectFrame(parent=runtime.overlay_root, frameSize=(-4, 4, -1.1, 1.1),
-                                   frameColor=(0.07, 0.11, 0.13, 1))
-        self.title = OnscreenText(parent=self.overlay, pos=(0, 0.27), scale=0.085, fg=(0.98, 0.78, 0.42, 1))
-        self.status = OnscreenText(parent=self.overlay, pos=(0, 0.06), scale=0.046, wordwrap=36,
+        self.overlay = DirectFrame(parent=runtime.overlay_root, frameSize=(-8, 8, -1.1, 1.1),
+                                   frameColor=BACKGROUND)
+        self.art = ScreenArt(self.overlay)
+        self.loading_panel = DirectFrame(parent=self.overlay, frameSize=(-1.02, 1.02, -0.69, 0.69),
+                                         frameColor=PANEL)
+        self.title = OnscreenText(parent=self.loading_panel, pos=(0, 0.49), scale=0.07, wordwrap=24,
+                                  fg=(0.98, 0.78, 0.42, 1))
+        self.copy = OnscreenText(parent=self.loading_panel, pos=(0, 0.12), scale=0.05, wordwrap=32,
+                                 fg=(0.92, 0.95, 0.93, 1))
+        self.status = OnscreenText(parent=self.loading_panel, pos=(0, -0.24), scale=0.046, wordwrap=36,
                                    fg=(0.92, 0.95, 0.93, 1))
-        self.controls = OnscreenText(parent=self.overlay, pos=(0, -0.7), scale=0.043, fg=(0.92, 0.95, 0.93, 1))
+        self.controls = OnscreenText(parent=self.loading_panel, pos=(0, -0.55), scale=0.043,
+                                    fg=(0.92, 0.95, 0.93, 1))
+        self.menus = StoryMenus(self) if source.menus else None
         self.events = DirectObject()
         self.events.accept("r", self.retry)
         self.events.accept("q", self.quit_loading)
+        if self.menus is not None:
+            self.events.accept("escape", self.escape_menu)
+        self.events.accept("window-event", self.resize)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LoreEngine scene data")
+        self.resize(runtime.window)
         self.begin()
 
     def begin(self, request=None):
         self.request, self.failed = request, False
-        self.title.setText("Loading scene")
-        self.status.setText("Preparing scene data…")
+        self.opening_menu = self.menus is not None and self.menus.data is None
+        if self.menus is not None:
+            self.menus.ui.hide()
+        data = self.menus.data if self.menus is not None else None
+        image = data.images.get("loading") if data else None
+        self.art.show(image, self.runtime.window)
+        self.display_until = perf_counter() + (ART_PREVIEW_SECONDS if image is not None else 0)
+        self.title.setText((data.presentation.loading_title if data else "") or
+                           ("Loading game" if self.opening_menu else "Loading scene"))
+        self.copy.setText(data.presentation.loading_text if data else "")
+        self.status.setText("Preparing project…" if self.opening_menu else "Preparing scene data…")
         self.controls.setText("Q Quit")
         self.overlay.show()
         self.release_scene()
         self.runtime.set_frame_driver(self.update)
-        self.future = self.executor.submit(self.source.prepare, request)
+        self.future = (self.executor.submit(self.source.prepare_menu) if self.opening_menu
+                       else self.executor.submit(self.source.prepare, request))
+
+    def resize(self, window):
+        if window == self.runtime.window and window.getYSize():
+            self.loading_panel.setSx(min(1, window.getXSize() / window.getYSize() / 1.05))
+            self.art.resize(window)
+
+    def enter_main_menu(self):
+        if self.session is not None:
+            self.release_scene()
+        self.runtime.set_frame_driver(self.update)
+        self.request, self.failed = None, False
+        self.overlay.hide()
+        self.art.show(None, self.runtime.window)
+
+    def escape_menu(self):
+        if self.session is None:
+            self.menus.escape()
 
     def release_scene(self):
         self.runtime.disable_scripts()
@@ -150,16 +205,22 @@ class LoadingGame:
             self.begin(self.request)
 
     def quit_loading(self):
-        if not self.overlay.isHidden():
+        if self.failed or not self.overlay.isHidden():
             self.runtime.request_stop()
 
     def update(self, seconds):
         if self.failed:
             return
         if self.overlay.isHidden():
+            if self.menus is not None and self.menus.ui.visible:
+                return
             if self.hud is None:
-                self.runtime.advance(seconds)
+                if self.menus is None:
+                    self.runtime.advance(seconds)
             else:
+                if self.menus is not None and self.session.paused:
+                    self.menus.pause()
+                    return
                 self.hud.update(seconds)
                 if isinstance(self.hud, StoryWindow) and self.hud.pending is not None:
                     story, saved, checkpoint = self.hud.pending
@@ -169,23 +230,35 @@ class LoadingGame:
             if self.future is not None:
                 if not self.future.done():
                     return
-                self.prepared = self.future.result()
+                prepared = self.future.result()
                 self.future = None
+                if self.opening_menu:
+                    self.overlay.hide()
+                    if self.source.resume:
+                        self.menus.data = prepared
+                        self.begin()
+                    else:
+                        self.menus.start(prepared)
+                    return
+                self.prepared = prepared
                 scene = self.prepared.scene
                 self.builder = self.runtime.build_scene(scene, self.prepared.project, strict_assets=True)
                 self.built, self.total = 0, len(scene.entities())
                 self.show_progress()
                 return
-            deadline = perf_counter() + BUILD_BUDGET
-            for _ in range(ENTITIES_PER_FRAME):
-                if next(self.builder, False) is False:
-                    self.activate(self.prepared)
-                    self.builder = self.prepared = self.request = None
-                    return
-                self.built += 1
-                if perf_counter() >= deadline:
-                    break
-            self.show_progress()
+            if self.builder is not None:
+                deadline = perf_counter() + BUILD_BUDGET
+                for _ in range(ENTITIES_PER_FRAME):
+                    if next(self.builder, False) is False:
+                        self.builder = None
+                        break
+                    self.built += 1
+                    if perf_counter() >= deadline:
+                        break
+                self.show_progress()
+            if self.builder is None and perf_counter() >= self.display_until:
+                self.activate(self.prepared)
+                self.prepared = self.request = None
         except Exception as exc:
             LOG.exception("Scene load failed")
             self.future = self.builder = self.prepared = None
@@ -195,6 +268,9 @@ class LoadingGame:
             self.title.setText("Could not load scene")
             self.status.setText(str(exc)[:260])
             self.controls.setText("R Retry    Q Quit")
+            if self.menus is not None:
+                self.overlay.hide()
+                self.menus.failure(str(exc)[:1000])
 
     def show_progress(self):
         self.status.setText(f"{self.prepared.name}\nBuilding scene: {self.built} of {self.total} entities")
@@ -219,14 +295,17 @@ class LoadingGame:
         if data.sources:
             runtime.enable_scripts(data.scene, data.sources)
         if data.story is not None:
+            chapter_autosave = self.menus is not None and self.menus.presentation.autosave == "chapter_entry"
             self.hud = StoryWindow(self.session, data.story, data.slot, debug=self.debug, managed=True,
-                                   authored=data.project is not None)
+                                   authored=data.project is not None, menus=self.menus,
+                                   chapter_autosave=chapter_autosave)
             if data.checkpoint:
-                self.hud.save(checkpoint=True, sync=False)
+                self.hud.record_chapter_entry()
         elif self.session is not None:
             self.hud = GameWindow(self.session)
         runtime.set_frame_driver(self.update)
         self.overlay.hide()
+        self.art.show(None, runtime.window)
         LOG.info("Loaded scene %s", data.name)
 
     def close(self):
@@ -234,7 +313,9 @@ class LoadingGame:
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.release_scene()
         self.runtime.set_frame_driver(None)
-        for widget in (self.title, self.status, self.controls, self.overlay):
+        if self.menus is not None:
+            self.menus.ui.destroy()
+        for widget in (self.title, self.copy, self.status, self.controls, self.loading_panel, self.overlay):
             widget.destroy()
 
 
