@@ -1,23 +1,20 @@
 """Launch the standalone first-person room."""
 
 import argparse
+import json
 import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 
-from panda3d.core import TextNode
-
+from loreengine.assets.paths import resolve_asset_path
 from loreengine.assets.project import Project, read_json
-from loreengine.narrative.storage import StorySlot
-from loreengine.narrative.story import Graph, Story
+from loreengine.narrative.story import Graph
 from loreengine.runtime.backend import Runtime
-from loreengine.runtime.components import Atmosphere, ScriptBinding
-from loreengine.sdk.source import read_source
 
-from .room import DOOR, is_room_scene, make_room, prepare_audio
-from .session import RoomSession
-from .story_mode import SCENES, StoryWindow, load_slot
-from .window import GameWindow
+from .loading import GameSource, LoadingGame
+from .room import make_room, prepare_audio
+from .scenes import SCENES, approved_room_sources
 
 
 TITLE = "LoreEngine | Stage 05 First-person Room"
@@ -25,59 +22,15 @@ STORY_TITLE = "LoreEngine | Stage 06 Narrative Room"
 DEFAULT_GRAPH = Path(__file__).resolve().parents[2] / "examples" / "narrative" / "room_story.json"
 
 
-def add_signs(root):
-    for label, position, scale in (
-        ("EXIT", (0, 4.80, 2.88), 0.23),
-        ("SWITCH", (3.60, 4.74, 1.92), 0.11),
-        ("NOTE", (2.55, 0.46, 0.90), 0.12),
-        ("KEY", (-2.80, -0.84, 0.92), 0.13),
-    ):
-        text = TextNode(label)
-        text.setText(label)
-        text.setAlign(TextNode.ACenter)
-        text.setTextColor(0.97, 0.78, 0.43, 1)
-        sign = root.attachNewNode(text)
-        sign.setPos(*position)
-        sign.setScale(scale)
-
-
-def run_game(project, cues, story=None, slot=None, saved=None, *, room_project=None, sources=None,
-             debug=False, window_size=None, window_title=None):
-    checkpoint = False
-    title = window_title or (room_project.name if room_project is not None else
-                             STORY_TITLE if story is not None else TITLE)
-    while True:
-        scene_id = story.scene if story is not None else "room"
-        scene = (room_project or project).scene if scene_id == "room" else SCENES[scene_id]()
-        if scene_id != "room" and room_project is not None:
-            atmosphere = next((item for entity in room_project.scene.entities()
-                               for item in room_project.scene.components(entity.id)
-                               if isinstance(item, Atmosphere)), None)
-            if atmosphere is not None:
-                scene.add_component(scene.create("Atmosphere").id, atmosphere)
-        scripted_door = any(isinstance(item, ScriptBinding) for item in scene.components(DOOR)) if scene_id == "room" else False
-        with Runtime(scene, project=room_project or project, camera_controls=False, window_size=window_size,
-                     window_title=title) as runtime:
-            if scene_id == "room":
-                add_signs(runtime.scene_root)
-            session = RoomSession(runtime, cues, scene=scene_id, saved=saved, audio_project=project,
-                                  scripted_door=scripted_door)
-            try:
-                if sources and scene_id == "room":
-                    runtime.enable_scripts(scene, sources)
-                window = StoryWindow(session, story, slot, debug=debug) if story is not None else GameWindow(session)
-                try:
-                    if checkpoint:
-                        window.save(checkpoint=True)
-                    runtime.run()
-                finally:
-                    window.close()
-            finally:
-                runtime.disable_scripts()
-                session.close()
-        if story is None or window.pending is None:
-            break
-        story, saved, checkpoint = window.pending
+def run_game(source, *, debug=False, window_size=None, window_title=None, fullscreen=False):
+    title = window_title or (STORY_TITLE if source.startup == "story" else TITLE)
+    with Runtime(None, camera_controls=source.startup == "scene", window_size=window_size,
+                 window_title=title, fullscreen=fullscreen) as runtime:
+        game = LoadingGame(runtime, source, debug=debug)
+        try:
+            runtime.run()
+        finally:
+            game.close()
 
 
 def main():
@@ -89,58 +42,45 @@ def main():
     parser.add_argument("--room-project", type=Path)
     parser.add_argument("--debug-story", action="store_true")
     parser.add_argument("--approved-source", action="append", default=[], metavar="PATH=DIGEST")
+    parser.add_argument("--launch-metadata", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if (args.resume or args.debug_story) and args.story is None:
         parser.error("--resume and --debug-story require --story")
-    room_project, sources = None, {}
+    root = name = size = identity = graph = None
+    fullscreen = False
+    approvals = {}
     if args.room_project is not None:
         if args.room_project.name != "project.json":
             parser.error("--room-project requires a room project.json")
         try:
-            room_project = Project.open(args.room_project.parent)
-            if args.story is not None and args.story.resolve() != room_project.resolve("story.json"):
+            root = args.room_project.parent.resolve()
+            if args.story is not None and args.story.resolve() != resolve_asset_path(root, "story.json"):
                 raise ValueError("room project requires its own story.json")
-            if not is_room_scene(room_project.scene):
-                raise ValueError("project does not contain the expected first-person room")
-            approved = dict(item.rsplit("=", 1) for item in args.approved_source)
-            sources = approved_room_sources(room_project, approved)
-        except (OSError, ValueError, KeyError, SyntaxError) as exc:
+            if args.launch_metadata is None:
+                manifest = read_json(resolve_asset_path(root, "project.json"))
+                scene_id = UUID(manifest["scene"]["scene_id"])
+                name, project_id = Project._identity(manifest, scene_id)
+                identity = scene_id, project_id
+                settings = Project._read_settings(manifest)
+                name, size, fullscreen = name or root.name, settings.resolution, settings.fullscreen
+            else:
+                name, width, height, fullscreen, scene_id, project_id = json.loads(args.launch_metadata)
+                size = width, height
+                identity = UUID(scene_id), UUID(project_id)
+            approvals = dict(item.rsplit("=", 1) for item in args.approved_source)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(f"could not open room project: {exc}")
-    story, slot, saved = None, None, None
-    if args.story is not None:
+    if args.story is not None and root is None:
         try:
             graph = Graph(read_json(args.story), SCENES)
         except (OSError, ValueError) as exc:
             parser.error(f"invalid story {args.story}: {exc}")
-        for warning in graph.warnings:
-            logging.warning("%s", warning)
-        slot = StorySlot(args.save_dir, graph)
-        story = Story(graph)
-        if args.resume:
-            try:
-                story, saved = load_slot(slot)
-            except (OSError, ValueError) as exc:
-                logging.warning("Could not load story save: %s. Trying chapter checkpoint.", exc)
-                try:
-                    story, saved = load_slot(slot, checkpoint=True)
-                except (OSError, ValueError) as recovery_error:
-                    parser.error(f"could not load chapter checkpoint: {recovery_error}")
-                logging.info("Resumed chapter checkpoint")
     with TemporaryDirectory(prefix="lore-room-") as temporary:
-        project, cues = prepare_audio(Path(temporary), make_room())
-        run_game(project, cues, story, slot, saved, room_project=room_project, sources=sources, debug=args.debug_story)
-
-
-def approved_room_sources(project, approvals):
-    sources = {}
-    for entity in project.scene.entities():
-        for item in project.scene.components(entity.id):
-            if isinstance(item, ScriptBinding) and item.path not in sources:
-                source = read_source(project, item.path)
-                if approvals.get(item.path) != source.digest:
-                    raise ValueError(f"source was not approved for room play: {item.path}")
-                sources[item.path] = source
-    return sources
+        audio, cues = prepare_audio(Path(temporary), make_room())
+        source = GameSource("story" if args.story is not None else "room", root=root, approvals=approvals,
+                            save_dir=args.save_dir, graph=graph, resume=args.resume, audio=audio, cues=cues,
+                            identity=identity)
+        run_game(source, debug=args.debug_story, window_title=name, window_size=size, fullscreen=fullscreen)
 
 
 if __name__ == "__main__":

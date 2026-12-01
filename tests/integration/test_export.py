@@ -5,7 +5,6 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from time import monotonic, sleep
@@ -21,9 +20,13 @@ from loreengine.assets.settings import ProjectSettings
 from loreengine.exporter.build import PANDA_WHEEL, WHEEL_DIR, build, review_payload
 from loreengine.editor.window import EditorWindow
 from loreengine.gameplay.room import DOOR, make_room
+from loreengine.gameplay.scenes import dispatch_id, project_graph
+from loreengine.narrative.storage import StorySlot
+from loreengine.narrative.story import Story
 from loreengine.runtime.components import ModelAsset, ScriptBinding
 from loreengine.sdk.source import read_source
 from tools.stage03_fixture import generate
+from tools.stage10_demo import create as create_last_room
 
 
 def find_windows(pid):
@@ -43,6 +46,13 @@ def find_windows(pid):
 
     user32.EnumWindows(collect, 0)
     return windows
+
+
+def press_windows_key(handle, key):
+    user32 = ctypes.windll.user32
+    scan = user32.MapVirtualKeyW(key, 0) << 16
+    assert user32.PostMessageW(handle, 0x0100, key, scan | 1)
+    assert user32.PostMessageW(handle, 0x0101, key, scan | 0xC0000001)
 
 
 def test_editor_runs_export_preflight_in_child(tmp_path):
@@ -111,8 +121,8 @@ def test_relocated_story_export_starts_without_python_path(tmp_path, custom_icon
     wheel = WHEEL_DIR / PANDA_WHEEL
     if not wheel.is_file():
         pytest.skip("cache the pinned Windows Panda3D wheel before running the freezer test")
-    scene = make_room()
-    project = Project.create(tmp_path / "room", scene, name="Café Atrium")
+    project = create_last_room(tmp_path / "room", name="Café Atrium")
+    scene = project.scene
     fixtures = tmp_path / "fixtures"
     generate(fixtures)
     model = project.import_asset(fixtures / "pyramid.glb",
@@ -140,8 +150,6 @@ class Script(Behaviour):
     project.settings = ProjectSettings(version="2.1.0", developer="Atrium Studio",
                                        width=960, height=640, fullscreen=custom_icon)
     project.save(scene)
-    fixture = Path(__file__).resolve().parents[2] / "examples/narrative/room_story.json"
-    shutil.copyfile(fixture, project.resolve("story.json"))
     parent = tmp_path / "exports"
     icon = None
     if custom_icon:
@@ -168,7 +176,9 @@ class Script(Behaviour):
     assert "licenses/openssl-3.0.18.txt" in names
     assert f"game/{model.path.lower()}" in names
     assert f"game/{audio.path.lower()}" in names
-    assert Project.open(destination / "game").settings == project.settings
+    staged = Project.open(destination / "game")
+    assert staged.settings == project.settings
+    assert staged.scenes[dispatch_id(staged)].name == "Dispatch"
     assert not any("xaudio" in name or "openal" in name for name in names)
     ffi = next(entry for entry in payload["files"] if entry["path"] == "libffi-8.dll")
     assert ffi["origin"] == f"{PANDA_WHEEL}!/deploy_libs/libffi-8.dll"
@@ -193,6 +203,15 @@ class Script(Behaviour):
     env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
     env["LOCALAPPDATA"] = str(data)
     log = data / "LoreEngine" / str(project.project_id) / "runtime.log"
+    graph = project_graph(staged, read_json(staged.resolve("story.json")))
+    story = Story(graph)
+    for event in ("key_collected", "door_opened", "exit_entered"):
+        story.event(event)
+    slot = StorySlot(log.parent, graph)
+    slot.write(story, {
+        "scene": "dispatch", "position": [0, -2.1, 0.8], "yaw": 0, "pitch": 0,
+        "key": True, "door": True, "exit": True, "flashlight": False, "room_light": True,
+    }, checkpoint=True)
     exe = destination / exe_name
     if custom_icon:
         extract = ctypes.windll.shell32.ExtractIconExW
@@ -210,7 +229,7 @@ class Script(Behaviour):
         end = monotonic() + 20
         while monotonic() < end and process.poll() is None:
             handle = next((hwnd for hwnd, title in find_windows(process.pid) if title == project.name), None)
-            if handle and log.exists() and "Native music and effects calls succeeded" in log.read_text(encoding="utf-8"):
+            if handle and log.exists() and "Loaded scene Maintenance" in log.read_text(encoding="utf-8"):
                 break
             sleep(0.1)
         details = log.read_text(encoding="utf-8") if log.exists() else "No runtime log"
@@ -229,6 +248,23 @@ class Script(Behaviour):
             assert not style & 0x00C00000  # WS_CAPTION
         else:
             assert (client.right, client.bottom) == (960, 640)
+        press_windows_key(handle, 0x74)  # F5
+        deadline = monotonic() + 5
+        while not slot.path().exists() and monotonic() < deadline and process.poll() is None:
+            sleep(0.1)
+        manual_story, manual_room = slot.read()
+        assert manual_story.node_id == "find_key" and manual_room["scene"] == "room"
+
+        for key, message, count in ((0x77, "Loaded scene Dispatch", 1), (0x78, "Loaded scene Maintenance", 2)):
+            press_windows_key(handle, key)  # F8, then F9
+            deadline = monotonic() + 15
+            while monotonic() < deadline and process.poll() is None:
+                details = log.read_text(encoding="utf-8")
+                if details.count(message) >= count:
+                    break
+                sleep(0.1)
+            assert details.count(message) >= count, details
+            assert find_windows(process.pid) == [(handle, project.name)]
         assert ctypes.windll.user32.PostMessageW(handle, 0x0010, 0, 0)
         assert process.wait(timeout=10) == 0
     finally:

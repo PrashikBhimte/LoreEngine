@@ -18,7 +18,8 @@ EYE_HEIGHT = 0.63
 
 
 class RoomSession:
-    def __init__(self, runtime, cues=None, *, scene="room", saved=None, audio_project=None, scripted_door=False):
+    def __init__(self, runtime, cues=None, *, scene="room", saved=None, audio_project=None, scripted_door=False,
+                 room_layout=None, spawn=None, carried=None):
         self.runtime = runtime
         self.cues = cues or {}
         self.audio_project = audio_project
@@ -37,16 +38,19 @@ class RoomSession:
         self.yaw = 0.0
         self.pitch = 0.0
         self.scene = scene
+        self.room_layout = scene == "room" if room_layout is None else room_layout
         capsule = BulletCapsuleShape(0.32, 1.0, ZUp)
         self.player = BulletCharacterControllerNode(capsule, 0.25, "player")
         self.player.setGravity(9.81)
         self.path = runtime.scene_root.attachNewNode(self.player)
         self.path.setCollideMask(PLAYER_MASK)
-        self.path.setPos(*(saved["position"] if saved else SPAWN if scene == "room" else (0, -2.1, 0.8)))
+        if spawn is None:
+            spawn = SPAWN if self.room_layout else (0, -2.1, 0.8)
+        self.path.setPos(*(saved["position"] if saved else spawn))
         runtime.world.attachCharacter(self.player)
 
         self.exit = None
-        if scene == "room":
+        if self.room_layout:
             self.exit = BulletGhostNode("exit")
             self.exit.addShape(BulletBoxShape(Vec3(0.95, 0.75, 1.45)))
             self.exit_path = runtime.scene_root.attachNewNode(self.exit)
@@ -70,15 +74,21 @@ class RoomSession:
         spot.setColor((1.05, 1.0, 0.86, 1))
         spot.setAttenuation((0.45, 0.10, 0.025))
         self.flashlight = self.aim.attachNewNode(spot)
-        self.room_light = runtime.entity_node(ROOM_LIGHT).find("**/+PointLight")
+        try:
+            self.room_light = runtime.entity_node(ROOM_LIGHT).find("**/+PointLight")
+        except KeyError:
+            self.room_light = None
         self.targets = {
             runtime.entity_node(KEY).node(): "key",
             runtime.entity_node(DOOR).node(): "door",
             runtime.entity_node(NOTE).node(): "note",
             runtime.entity_node(SWITCH).node(): "switch",
-        } if scene == "room" else {}
+        } if self.room_layout else {}
         if saved:
             self.restore(saved)
+        elif carried:
+            state = self.snapshot() | {flag: carried[flag] for flag in ("key", "door", "flashlight")}
+            self.restore(state | {"exit": carried["exit"] and not self.room_layout})
 
     def snapshot(self):
         return {
@@ -91,14 +101,14 @@ class RoomSession:
         self.look(saved["yaw"], saved["pitch"])
         if saved["key"]:
             self.inventory.add("brass")
-            if self.scene == "room":
+            if self.room_layout:
                 self.runtime.hide_rigid_entity(KEY)
         self.door_open = saved["door"]
-        if self.door_open and self.scene == "room":
+        if self.door_open and self.room_layout:
             self._open_door()
         self.exit_reached = saved["exit"]
         self.room_light_on = saved["room_light"]
-        if not self.room_light_on:
+        if not self.room_light_on and self.room_light:
             self.runtime.scene_root.clearLight(self.room_light)
         if saved["flashlight"]:
             self.toggle_flashlight()
@@ -107,7 +117,7 @@ class RoomSession:
         self.runtime.set_script_transform(DOOR, Transform(position=(2.1, 5, 1.36)))
 
     def open_scripted_door(self, entity_id):
-        if entity_id != DOOR or self.scene != "room":
+        if entity_id != DOOR or not self.room_layout:
             raise ValueError("only the exit door can open this passage")
         if self.door_open:
             return

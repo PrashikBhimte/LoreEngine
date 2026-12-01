@@ -1,8 +1,11 @@
+import sys
+
 import pytest
 
 from loreengine.assets.project import Project, Provenance, read_json
 from loreengine.exporter.build import (
-    SYSTEM_VC_DLLS, build, external_imports, preflight, read_icon, stage_project, use_system_vc_runtime,
+    PUBLISH_RETRY_DELAYS, SYSTEM_VC_DLLS, build, external_imports, preflight, publish_payload, read_icon,
+    stage_project, use_system_vc_runtime,
 )
 from loreengine.exporter.inventory import digest, inventory, require_review
 from loreengine.gameplay.room import DOOR, make_room, prepare_audio
@@ -54,6 +57,44 @@ def test_failed_export_preserves_previous_output(tmp_path):
     with pytest.raises(ValueError, match="new output folder|requires Windows"):
         build(tmp_path / "room", output)
     assert sentinel.read_text(encoding="utf-8") == "previous build"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires Windows directory rename semantics")
+@pytest.mark.parametrize("lock_result", ["released", "persistent", "destination created"])
+def test_publish_handles_native_directory_lock(tmp_path, monkeypatch, lock_result):
+    payload = tmp_path / "payload"
+    payload.mkdir()
+    member = payload / "game.json"
+    member.write_bytes(b"completed build")
+    output = tmp_path / "Named game"
+    log = tmp_path / "build.log"
+    delays = []
+    with member.open("rb") as locked:
+        def wait_for_lock(delay):
+            assert not output.exists()
+            delays.append(delay)
+            if lock_result != "persistent":
+                locked.close()
+            if lock_result == "destination created":
+                output.mkdir()
+                (output / "previous.txt").write_bytes(b"other build")
+
+        monkeypatch.setattr("loreengine.exporter.build.sleep", wait_for_lock)
+        if lock_result == "released":
+            publish_payload(payload, output, log)
+            assert (output / member.name).read_bytes() == b"completed build"
+            assert not payload.exists()
+        elif lock_result == "persistent":
+            with pytest.raises(OSError, match="Windows denied access.*build.log"):
+                publish_payload(payload, output, log)
+            assert not output.exists() and member.exists()
+        else:
+            with pytest.raises(ValueError, match="already exists"):
+                publish_payload(payload, output, log)
+            assert (output / "previous.txt").read_bytes() == b"other build"
+            assert member.exists()
+    assert delays == list(PUBLISH_RETRY_DELAYS if lock_result == "persistent" else PUBLISH_RETRY_DELAYS[:1])
+    assert "[WinError 5]" in log.read_text(encoding="utf-8")
 
 
 def test_invalid_game_icon_is_rejected(tmp_path):

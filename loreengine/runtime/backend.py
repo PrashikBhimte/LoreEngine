@@ -1,4 +1,4 @@
-"""Panda3D graphics and Bullet simulation for one instantiated scene."""
+"""Own Panda3D graphics and the active Bullet scene."""
 
 import logging
 from math import isfinite
@@ -59,7 +59,7 @@ class _Application(ShowBase):
 class Runtime:
     """Own native resources for a snapshot of a scene. Use as a context manager."""
 
-    def __init__(self, scene: Scene, *, window: bool = True, sync_video: bool = True,
+    def __init__(self, scene: Scene | None, *, window: bool = True, sync_video: bool = True,
                  offscreen_size: tuple[int, int] | None = None, project=None, report_warning=None,
                  camera_controls: bool = True, window_size: tuple[int, int] | None = None,
                  window_title: str = "LoreEngine | Stage 01 — Core Runtime", fullscreen: bool | None = None):
@@ -80,6 +80,7 @@ class Runtime:
         self._scripts = None
         self._audio = AudioMixer()
         self._project = project
+        self._strict_assets = False
         self._warn = report_warning or LOG.warning
         self._bodies = []
         self._camera = None
@@ -121,15 +122,9 @@ class Runtime:
                     self.window.addRenderTexture(self._readback, GraphicsOutput.RTMCopyRam, GraphicsOutput.RTPColor)
                 self._base.disableMouse()
                 self._base.setBackgroundColor(0.075, 0.11, 0.18)
-            for entity in scene.entities():
-                self._instantiate(entity, scene)
-            atmosphere = next((item for entity in scene.entities() for item in scene.components(entity.id)
-                               if isinstance(item, Atmosphere)), None)
-            self._light_scale = atmosphere.light_scale if atmosphere is not None else 1
-            if atmosphere is not None:
-                self._apply_atmosphere(atmosphere)
-            if self.window is not None and self._camera is None:
-                raise ValueError("a graphical scene needs a Camera component")
+            if scene is not None:
+                for _ in self.build_scene(scene, project):
+                    pass
             if camera_controls:
                 for key in CAMERA_KEYS:
                     self._events.accept(key, self.input.press, [key])
@@ -141,6 +136,51 @@ class Runtime:
         except BaseException:
             self.close()
             raise
+
+    def build_scene(self, scene, project=None, *, strict_assets=False):
+        """Build entities on the engine thread, yielding after each native entity."""
+        self._project, self._strict_assets = project, strict_assets
+        atmosphere = None
+        for entity in scene.entities():
+            self._instantiate(entity, scene)
+            if atmosphere is None:
+                atmosphere = next((item for item in scene.components(entity.id) if isinstance(item, Atmosphere)), None)
+            yield
+        self._light_scale = atmosphere.light_scale if atmosphere is not None else 1
+        if atmosphere is not None:
+            self._apply_atmosphere(atmosphere)
+        if self.window is not None and self._camera is None:
+            raise ValueError("a graphical scene needs a Camera component")
+        LOG.info("Started runtime scene with %d entities and %d rigid bodies", len(self._nodes), len(self._bodies))
+
+    def clear_scene(self):
+        """Release all scene resources while retaining the window, task and overlay."""
+        self.disable_scripts()
+        self._audio.close()
+        self.input.clear()
+        if self.window is not None:
+            self._base.camera.reparentTo(self._base.render)
+            self.view_camera.reparentTo(self._base.camera)
+            self.view_camera.setPosHpr(0, 0, 0, 0, 0, 0)
+            self._base.setBackgroundColor(0.075, 0.11, 0.18)
+        for ghost in self._ghosts.values():
+            self.world.removeGhost(ghost)
+        for body in self._bodies:
+            self.world.removeRigidBody(body)
+        self._root.clearLight()
+        self._root.removeNode()
+        self._root = self._base.render.attachNewNode("LoreEngine scene")
+        self._ghosts.clear()
+        self._bodies.clear()
+        self._ids_by_body.clear()
+        self._nodes.clear()
+        self._names.clear()
+        self._entity_lights.clear()
+        self._contacts.clear()
+        self._overlaps.clear()
+        self._camera = None
+        self._project = None
+        self._accumulator = 0.0
 
     def _instantiate(self, entity, scene):
         transform = scene.component(entity.id, Transform)
@@ -212,6 +252,8 @@ class Runtime:
             model_dependencies(path)
             node.attachNewNode(load_model(str(path)))
         except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError) as exc:
+            if self._strict_assets:
+                raise ValueError(f"{name}: {exc}") from exc
             self._warn(f"{name}: {exc}")
 
     def _apply_material(self, node, name, material):
@@ -229,6 +271,8 @@ class Runtime:
                     texture = self._base.loader.loadTexture(Filename.fromOsSpecific(str(path)))
                 node.setTexture(texture, 10)
             except (OSError, RuntimeError, ValueError) as exc:
+                if self._strict_assets:
+                    raise ValueError(f"{name}: {exc}") from exc
                 self._warn(f"{name}: {exc}")
 
     @property

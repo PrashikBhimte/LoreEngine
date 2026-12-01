@@ -1,4 +1,5 @@
 import ctypes as ct
+from copy import deepcopy
 from time import monotonic
 from pathlib import Path
 from shutil import copyfile, copytree
@@ -17,11 +18,13 @@ from loreengine.editor.window import EditorWindow
 from loreengine.editor.projects import LAST_PROJECT_KEY
 from loreengine.assets.project import Project, Provenance
 from loreengine.assets.settings import ProjectSettings
+from loreengine.gameplay.room import DOOR
 from loreengine.runtime.audio import _method
 from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
 from loreengine.runtime.demo import CUBE_ID, GROUND_ID, make_demo_scene
 from loreengine.runtime.scene import Transform
 from tools.stage03_fixture import generate
+from tools.stage10_demo import create as create_last_room
 
 
 @pytest.fixture
@@ -37,6 +40,56 @@ def editor():
         window.close()
         app.processEvents()
         assert window.viewport.preview is None
+
+
+def test_authored_scene_switch_save_and_startup(editor, tmp_path):
+    project = create_last_room(tmp_path / "room")
+    editor.projects.set_project(project)
+    try:
+        editor.story.pick("cross")
+        assert editor.story.destination.text() == "Destination: arrival → Dispatch"
+        invalid = deepcopy(editor.story.data)
+        invalid["chapters"]["dispatch"]["scene"] = "missing"
+        editor.story.edit("Broken scene reference", invalid)
+        assert not editor.story_action.isEnabled()
+        assert "chapter dispatch scene: unknown reference 'missing'" in editor.story.findings.item(0).text()
+        editor.document.history.undo()
+        editor.projects.refresh_scenes()
+        next(action for action in editor.projects.scenes_menu.actions() if action.text() == "Dispatch").trigger()
+        dispatch = editor.document.scene_id
+        assert dispatch != project.scene_id
+        desk = next(entity.id for entity in editor.document.scene.entities() if entity.name == "Dispatch desk")
+        position = Transform((0.8, 2.3, 0.55))
+        editor.document.edit_transform(desk, position)
+        assert not editor.projects.switch_scene(project.scene_id)
+        editor.projects.autosave()
+        recovered = Project.open(project.root, recover=True)
+        assert recovered.scenes[dispatch].scene.component(desk, Transform) == position
+        assert editor.projects.save_current()
+        assert editor.projects.switch_scene(project.scene_id)
+        assert editor.document.scene.get(DOOR).name == "Exit door"
+        assert editor.projects.switch_scene(dispatch)
+        assert editor.document.scene.component(desk, Transform) == position
+        editor.projects.set_startup_scene()
+        assert not editor.story_action.isEnabled()
+        editor.story.pick("arrival")
+        editor.story.chapter_scene.setCurrentIndex(editor.story.chapter_scene.findData(str(project.scene_id)))
+        editor.story.apply_chapter_scene()
+        assert editor.story.data["chapters"]["dispatch"]["scene"] == str(project.scene_id)
+        editor.document.history.undo()
+        editor.story.apply_start()
+        assert editor.story_action.isEnabled()
+        assert editor.projects.save_current()
+        reopened = Project.open(project.root)
+        editor.projects.set_project(reopened)
+        assert reopened.scene_id == project.scene_id
+        assert reopened.project_id == project.project_id
+        assert editor.document.scene_id == dispatch == reopened.startup_scene_id
+        assert editor.document.scene.component(desk, Transform) == position
+        assert editor.story.chapter_scene.currentText() == "Dispatch"
+    finally:
+        editor.projects.asset_dirty = False
+        editor.document.history.setClean()
 
 
 def test_viewport_picking_hierarchy_inspector_resize_and_focus(editor):

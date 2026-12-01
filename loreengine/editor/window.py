@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from loreengine.gameplay.room import is_room_scene
+from loreengine.gameplay.scenes import playback_scenes
 from loreengine.runtime.demo import make_demo_scene
 from loreengine.runtime.scene import Transform
 
@@ -353,10 +354,11 @@ class EditorWindow(QMainWindow):
         if room_running:
             self.projects.new_action.setEnabled(False)
             self.projects.open_action.setEnabled(False)
+            self.projects.scenes_menu.setEnabled(False)
         project = self.document.project
         self.room_action.setEnabled(not playing and project is not None and
-                                    is_room_scene(self.document.scene) and not room_running)
-        self.story_action.setEnabled(self.room_action.isEnabled() and self.story.graph is not None)
+                                    is_room_scene(project.scene) and not room_running)
+        self.story_action.setEnabled(not playing and not room_running and self.story.graph is not None)
         for index in (0, 1, 2, 5):
             self.story.setTabEnabled(index, not playing and not room_running)
         self.scene_tools.setEnabled(not playing)
@@ -386,12 +388,17 @@ class EditorWindow(QMainWindow):
         if self.projects.dirty():
             self.projects.warn("Save Project before starting first-person room play.")
             return
-        sources = self.scripts.prepare()
+        project = self.document.project
+        scenes = playback_scenes(project, "story" if story else "room", self.story.graph)
+        sources = self.scripts.prepare(scenes=scenes)
         if sources is None:
             return
         self.projects.stop_audio()
         self.story.sequencer.stop()
-        args = ["-m", "loreengine.gameplay", "--room-project", str(self.document.project.root / "project.json")]
+        metadata = [project.name, *project.settings.resolution, project.settings.fullscreen,
+                    str(project.scene_id), str(project.project_id)]
+        args = ["-m", "loreengine.gameplay", "--room-project", str(project.root / "project.json"),
+                "--launch-metadata=" + json.dumps(metadata)]
         self.story_output = b""
         if story:
             self.story.debug.clear()

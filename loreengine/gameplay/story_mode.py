@@ -1,20 +1,21 @@
 """Connect native room events, scenes and the HUD to a story slot."""
 
 import json
+import logging
 from time import monotonic
 
 from loreengine.narrative.story import GraphError
 from loreengine.runtime.backend import FIXED_STEP
 
-from .room import make_dispatch, make_room
+from .scenes import SCENES
 from .window import GameWindow
 
 
-SCENES = {"room": make_room, "dispatch": make_dispatch}
+LOG = logging.getLogger(__name__)
 TOGGLES = ("key", "door", "exit", "room_light", "flashlight")
 
 
-def validate_room(story, room):
+def validate_room(story, room, *, authored=False):
     if not isinstance(room, dict) or room.get("scene") != story.scene:
         raise GraphError("saved room does not match the story scene")
     for flag in TOGGLES:
@@ -27,7 +28,8 @@ def validate_room(story, room):
         (-3.9, 3.9), (-3.9, 3.9), (0.3, 2.5),
     )
     if not isinstance(position, list) or len(position) != 3 or any(
-        type(value) not in (int, float) or not low <= value <= high
+        type(value) not in (int, float) or not -1e9 <= value <= 1e9
+        or (not authored and not low <= value <= high)
         for value, (low, high) in zip(position, bounds)
     ):
         raise GraphError("saved player position is outside the scene")
@@ -38,19 +40,21 @@ def validate_room(story, room):
     return room
 
 
-def load_slot(slot, *, checkpoint=False):
+def load_slot(slot, *, checkpoint=False, authored=False):
     story, room = slot.read(checkpoint=checkpoint)
-    return story, validate_room(story, room)
+    return story, validate_room(story, room, authored=authored)
 
 
 class StoryWindow(GameWindow):
-    def __init__(self, game, story, slot, *, debug=False):
+    def __init__(self, game, story, slot, *, debug=False, managed=False, authored=False):
         self.story, self.slot = story, slot
         self.pending = None
         self.notice = ""
         self._event_offset = 0
         self._story_widgets_ready = False
         self.debug = debug
+        self.managed = managed
+        self.authored = authored
         self._last_debug = None
         self._next_debug = 0
         self._entry = None
@@ -74,6 +78,12 @@ class StoryWindow(GameWindow):
 
     def blocked(self):
         return super().blocked() or self.track is not None or self.story.node["kind"] in {"choice", "ending"}
+
+    def _press(self, key):
+        if key == "s" and self._foreground and self.game.paused and not self.game.note_open:
+            self.save()
+        else:
+            super()._press(key)
 
     def _sync_sequence(self):
         if self._entry != self.story.entry and self.pending is None:
@@ -121,9 +131,12 @@ class StoryWindow(GameWindow):
             return
         chapter, scene = self.story.chapter, self.story.scene
         was_blocked = self.blocked()
-        self.story.advance(elapsed)
-        for event in self.game.events[self._event_offset:]:
-            self.story.event(event)
+        self.story.advance(elapsed, stop_at_scene_change=True)
+        if self.story.scene == scene:
+            for event in self.game.events[self._event_offset:]:
+                self.story.event(event)
+                if self.story.scene != scene:
+                    break
         self._event_offset = len(self.game.events)
         if not was_blocked and self.blocked():
             self.game._clear_motion()
@@ -135,7 +148,8 @@ class StoryWindow(GameWindow):
             room.update(scene=self.story.scene, position=[0, -2.1, 0.8] if self.story.scene == "dispatch"
                         else [0, -3.7, 1.7], yaw=0.0, pitch=0.0, room_light=True)
             self.pending = self.story, room, True
-            self.runtime.request_stop()
+            if not self.managed:
+                self.runtime.request_stop()
         elif self.story.chapter != chapter:
             self.save(checkpoint=True, sync=False)
 
@@ -177,16 +191,22 @@ class StoryWindow(GameWindow):
             self.slot.write(self.story, self.game.snapshot(), checkpoint=checkpoint)
             self.notice = "Checkpoint recorded" if checkpoint else "Story saved"
         except (OSError, ValueError) as exc:
-            self.notice = f"Could not save: {exc}"
+            LOG.warning("Could not write %s: %s", self.slot.path(checkpoint), exc)
+            self.notice = "Could not write checkpoint." if checkpoint else "Could not write manual save."
 
     def load(self, checkpoint=False):
         try:
-            story, room = load_slot(self.slot, checkpoint=checkpoint)
+            story, room = load_slot(self.slot, checkpoint=checkpoint, authored=self.authored)
+        except FileNotFoundError:
+            self.notice = "No checkpoint yet." if checkpoint else "No manual save yet. Press F5 to save."
+            return
         except (OSError, ValueError) as exc:
-            self.notice = f"Could not load: {exc}"
+            LOG.warning("Could not load %s: %s", self.slot.path(checkpoint), exc)
+            self.notice = "Could not load checkpoint." if checkpoint else "Could not load manual save."
             return
         self.pending = story, room, False
-        self.runtime.request_stop()
+        if not self.managed:
+            self.runtime.request_stop()
 
     def refresh(self):
         super().refresh()
@@ -197,6 +217,8 @@ class StoryWindow(GameWindow):
         self._show_text(self.objective_label, story.graph.objectives[story.node["objective"]])
         self._show_text(self.save_status, self.notice)
         modal = super().blocked()
+        if self.game.paused and not self.game.note_open:
+            self._show_text(self.modal_text, "Esc Resume\nS Save story\nQ Quit")
         kind = story.node["kind"]
         caption = self.caption if self.track else story.node.get("subtitle", "") if kind in {"event", "delay"} else ""
         self._show_text(self.subtitle, caption if not modal else "")
@@ -210,7 +232,7 @@ class StoryWindow(GameWindow):
         self._show_text(self.prompt, "")
         self._show_text(self.message, "")
         if kind == "choice":
-            self._show_text(self.modal_title, "Dispatch")
+            self._show_text(self.modal_title, story.graph.chapters[story.chapter]["title"] if self.managed else "Dispatch")
             lines = [story.node.get("subtitle", "Choose a response."), ""]
             lines.extend(f"{number}  {label}" for number, (_, label) in enumerate(story.choices(), 1))
         else:

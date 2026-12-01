@@ -191,20 +191,21 @@ class ScriptControls(QObject):
         self.refresh()
         self.window.projects.log(f"Saved script: {relative}")
 
-    def prepare(self):
+    def prepare(self, *, scenes=None):
         sources = {}
-        for entity in self.document.scene.entities():
-            for binding in self.document.scene.components(entity.id):
-                if not isinstance(binding, ScriptBinding) or binding.path in sources:
-                    continue
-                if self.document.project is None:
-                    self.window.projects.warn("Script attachments require an open project.")
-                    return None
-                try:
-                    sources[binding.path] = read_source(self.document.project, binding.path)
-                except (OSError, ValueError, SyntaxError) as exc:
-                    self.window.projects.warn(_diagnostic(binding.path, exc))
-                    return None
+        for scene in (self.document.scene,) if scenes is None else scenes:
+            for entity in scene.entities():
+                for binding in scene.components(entity.id):
+                    if not isinstance(binding, ScriptBinding) or binding.path in sources:
+                        continue
+                    if self.document.project is None:
+                        self.window.projects.warn("Script attachments require an open project.")
+                        return None
+                    try:
+                        sources[binding.path] = read_source(self.document.project, binding.path)
+                    except (OSError, ValueError, SyntaxError) as exc:
+                        self.window.projects.warn(_diagnostic(binding.path, exc))
+                        return None
         if not sources:
             return sources
         root = self.document.project.root

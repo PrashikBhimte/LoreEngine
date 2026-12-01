@@ -1,5 +1,63 @@
 # Codex evidence log
 
+## Stage 15 approval — 2026-12-01
+
+The user confirmed M15-02 and M15-03 passed after the save and export follow-ups. With the prior M15-01 pass, all three manual checks are accepted. The user explicitly approved Stage 15 and authorized the Git checkpoint titled “Complete Stage 15 authored scenes and single-window loading.” [Manual acceptance](MANUAL_TESTS.md#stage-15--authored-scenes-and-single-window-loading)
+
+The required Stage 15 automated checks and review are complete. The latest native full run retained the Stage 14 baseline clipboard failure. The isolated clipboard test passed with Qt's offscreen backend, as recorded below. Stage 16 is next for planning.
+
+## Stage 15 export publication follow-up — 2026-12-01
+
+The user reported Windows error 5 at M15-02 step 4. The freezer log showed that Panda3D reached the end of the build and the console identified the final directory rename as the failing operation. Holding a file open inside a test payload reproduced the same Windows error on rename.
+
+The exporter now retries Windows access, sharing and lock errors during final publication, with up to 6.85 seconds of total backoff. The same completed payload and inventory are used for every attempt. The named output appears with the atomic rename, and a destination that appears during retry is preserved. Each failed attempt is recorded in the build log. The editor runs the build and retry in its export child process. [Manual guide](docs/stages/15-manual.md#m15-02--load-and-transition-in-one-window)
+
+On Windows 11 x64, `.\.venv\Scripts\python.exe -m pytest -q tests/unit/test_exporter.py --tb=short` exited 0 with **8 passed** in 5.78 seconds. The new cases held a real Windows file handle and exercised lock release, a persistent lock and a destination created during retry. The Windows CLI export of the user's `authoring` fixture exited 0 using `--startup story --output-parent` and a fresh `exports-retest-25d4af41` destination parent. All 67 payload records matched the generated inventory, the Dispatch desk retained its authored X position of `1.6`, and temporary build cleanup completed.
+
+The resulting `The Last Room 02eff4.exe` opened Maintenance in its native window under a restricted PATH with no Python environment variables and closed with exit code 0. The full regression command `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 1 with **120 passed, 1 failed and 3 skipped** in 215.52 seconds. Both relocated Windows builds passed. The only failure was the Copy Audio ID clipboard assertion previously reproduced on the Stage 14 checkpoint. Its offscreen rerun exited 0 with **1 passed** in 4.19 seconds. Compilation and `git diff --check` passed.
+
+Reviewed publication order, Windows error handling, concurrent destinations, cleanup and inventory integrity under [REVIEW.md](REVIEW.md). M15-02 awaits manual retest from the editor.
+
+## Stage 15 manual save follow-up — 2026-12-01
+
+The user passed M15-01. At M15-02 step 3, F8 loaded the Dispatch checkpoint and F9 showed a missing-file message. The scratch project contained `checkpoint.json` and the manual save slot was empty. The gameplay regression now sends the F5 event through the game input binding.
+
+F9 now explains when its save slot is empty. Write and read failures use short HUD messages and log the underlying diagnostics. The existing Pause screen offers **S Save story**, and the guide asks the tester to wait for **Story saved** before leaving Maintenance. [Manual guide](docs/stages/15-manual.md#m15-02--load-and-transition-in-one-window)
+
+On Windows 11 x64, `.\.venv\Scripts\python.exe -m pytest -q tests/integration/test_gameplay.py -k authored_transition --tb=short` exited 0 with **2 passed** in 26.52 seconds. The tests exercised the empty-slot message, F5 and Pause save input, and restoration of the saved Maintenance pose and key through F9. They also checked the separate F8 checkpoint and native window identity.
+
+The full Windows run `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 1 with **117 passed, 1 failed and 3 skipped** in 257.58 seconds. Both relocated EXEs passed native F5, F8 and F9 in the same window. The single failure was the Stage 14 Copy Audio ID assertion in `test_music_import_reviewed_play_and_stop`, where Qt's Windows clipboard returned an empty string. The isolated test reproduced the same assertion on this tree and in a scratch copy of the Stage 14 checkpoint `dfff125`. The isolated test exited 0 with **1 passed** in 5.45 seconds using `QT_QPA_PLATFORM=offscreen`.
+
+Reviewed the save and load input paths, HUD messages, logger diagnostics and packaged behavior under [REVIEW.md](REVIEW.md). M15-02 awaits manual retest.
+
+## Stage 15 manual handoff — 2026-12-01
+
+The user authorized Stage 15 and requested a separate Stage 14 Git checkpoint after planning. Implemented authored scene assets, startup and chapter scene controls, and a shared loading path for editor preview and standalone. [Stage plan](docs/stages/15.md) · [Architecture decisions](docs/architecture/DECISIONS.md)
+
+### A15-01 — Edit both demo rooms
+
+The editor test switched scenes through the Project menu, edited the Dispatch desk, saved and recovered the secondary scene, changed the chapter destination, selected startup, and reopened the project at the saved startup scene. The legacy demo migration retained the project ID and story revision, then saved Dispatch in the scene catalog.
+
+### A15-02 — Load and transition in one window
+
+The native gameplay tests collected the physical key, used the door, and reached both endings. They checked the native window handle through Dispatch and F9/F8 slot loads, rendered the authored Dispatch model, and verified the checkpoint spawn and carried inventory. Relocated standalone EXEs in windowed and borderless fullscreen modes loaded the authored Dispatch chapter through F8 and kept their original Windows handles.
+
+### A15-03 — Handle transition failure
+
+The editor showed the missing chapter scene and disabled Play Story. The exporter CLI rejected the fixture with exit code 1, named the missing destination and produced zero export files. The native gameplay tests temporarily moved the real Dispatch model, resized the same window on the error screen, and restored the model and retried. Dispatch loaded and recorded the checkpoint after activation. The error state had released the outgoing scene nodes, audio voices and Bullet bodies, character and trigger.
+
+### Regression and review
+
+On Windows 11 x64 build 26300 with CPython 3.13.7, PySide6 6.8.3 and Panda3D 1.10.16, `.\.venv\Scripts\python.exe -m pytest -q -rs --tb=short` exited 0 with **118 passed and 3 skipped** in 228.91 seconds. The skips cover sandbox directory-link creation, sandbox loopback and opt-in Ollama. The fixture generator, compilation, `pip check` and `git diff --check` passed.
+
+Reviewed manifest and save compatibility, native teardown, scene-specific script approvals, dependency inventory and packaging under [REVIEW.md](REVIEW.md). Final review removed empty script sessions and dropped the outgoing project snapshot during loading. Native instantiation is batched, with a single importer call able to exceed the frame budget. [Manual guide](docs/stages/15-manual.md)
+
+After those review changes, `.\.venv\Scripts\python.exe -m pytest -q tests/integration/test_gameplay.py tests/integration/test_stage08.py tests/integration/test_export.py tests/integration/test_runtime.py --tb=short` exited 0 with **28 passed** in 151.10 seconds. Stage 15 awaits M15-01 through M15-03 and explicit approval.
+
+## Stage 14 Git checkpoint — 2026-12-01
+
+Created the user-authorized checkpoint `dfff125` on `codex/v2`, titled “Complete Stage 14 project settings and music authoring.” It includes the Stage 17 display-plan clarification attached to the Stage 14 approval. Stage 15 planning and implementation are separate from the checkpoint.
+
 ## Stage 14 approval — 2026-12-01
 
 The user confirmed all three Stage 14 manual checks passed and approved the stage conditional on later-stage coverage of adaptive fullscreen startup and player resolution controls. Stage 17 already planned fullscreen by default, hardware-supported resolutions, player display mode changes, remembered preferences and timed rollback. Its plan and manual guide now explicitly specify the project's maximum resolution and checks on different displays. Stage 14 is approved. Stage 15 remains pending. [Stage 17 plan](docs/stages/17.md)

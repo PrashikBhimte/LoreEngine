@@ -1,6 +1,6 @@
 """Project manifest, local asset registry, and crash-safe scene writes."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 import os
 from pathlib import Path
@@ -10,6 +10,7 @@ import tempfile
 from uuid import UUID, uuid4
 
 from loreengine.runtime.components import MaterialOverride, ModelAsset
+from loreengine.runtime.scene import Scene
 
 from .codec import decode_scene, encode_scene
 from .formats import KINDS, model_dependencies, read_texture_image
@@ -110,8 +111,16 @@ class AssetRecord:
     provenance: Provenance
 
 
+@dataclass(frozen=True, slots=True)
+class SceneAsset:
+    id: UUID
+    name: str
+    scene: Scene
+
+
 class Project:
-    def __init__(self, root, scene_id, scene, records=(), *, name=None, project_id=None, settings=None):
+    def __init__(self, root, scene_id, scene, records=(), *, name=None, project_id=None, settings=None,
+                 scene_name="Main", additional_scenes=(), startup_scene_id=None):
         self.root = Path(root).resolve()
         self.scene_id = scene_id
         self._project_id = project_id if project_id is not None else scene_id
@@ -120,6 +129,14 @@ class Project:
         self.settings = ProjectSettings() if settings is None else settings
         self._saved_settings = self.settings
         self.scene = scene
+        self.scenes = {}
+        for item in (SceneAsset(scene_id, scene_name, scene), *additional_scenes):
+            self.add_scene(item.name, item.scene, scene_id=item.id)
+        self.has_scene_catalog = startup_scene_id is not None or len(self.scenes) > 1 or scene_name != "Main"
+        self.startup_scene_id = scene_id if startup_scene_id is None else startup_scene_id
+        if self.startup_scene_id not in self.scenes:
+            raise ValueError(f"Unknown startup scene: {self.startup_scene_id}")
+        self._saved_scenes = None
         self.assets = {}
         paths = set()
         for record in records:
@@ -151,7 +168,7 @@ class Project:
         try:
             data = read_json(resolve_asset_path(root, filename))
             if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
-                    or data["schema_version"] not in (1, 2)):
+                    or data["schema_version"] not in (1, 2, 3)):
                 raise ValueError("unsupported project schema version")
             scene_id, scene = decode_scene(data["scene"])
             records = [
@@ -168,7 +185,19 @@ class Project:
                     raise ValueError("recovery file belongs to a different project")
                 name, project_id, legacy = saved_name, saved_project_id, saved["schema_version"] == 1
             settings = cls._read_settings(saved if recover and "settings" not in data else data)
-            project = cls(root, scene_id, scene, records, name=name, project_id=project_id, settings=settings)
+            catalog = data.get("scene_catalog")
+            extra, scene_name, startup = [], "Main", None
+            if data["schema_version"] == 3:
+                if not isinstance(catalog, dict) or not isinstance(catalog.get("additional"), list):
+                    raise ValueError("malformed scene catalog")
+                scene_name = catalog["primary_name"]
+                startup = UUID(catalog["startup"])
+                for item in catalog["additional"]:
+                    extra_id, extra_scene = decode_scene(item["scene"])
+                    extra.append(SceneAsset(extra_id, item["name"], extra_scene))
+            project = cls(root, scene_id, scene, records, name=name, project_id=project_id, settings=settings,
+                          scene_name=scene_name, additional_scenes=extra, startup_scene_id=startup)
+            project._saved_scenes = cls._scene_revision(saved if recover else data)
             if recover:
                 project._saved_settings = cls._read_settings(saved)
             project.legacy = legacy
@@ -178,7 +207,7 @@ class Project:
 
     @staticmethod
     def _identity(data, scene_id):
-        if type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
+        if type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2, 3):
             raise ValueError("unsupported project schema version")
         if data["schema_version"] == 1:
             return None, scene_id
@@ -230,13 +259,33 @@ class Project:
         name = validate_project_name(name)
         manifest = self.resolve(MANIFEST)
         data, _ = self._saved_manifest(manifest)
-        _atomic_json(manifest, data | {"schema_version": 2, "project_id": self.project_id, "name": name},
+        _atomic_json(manifest, data | {"schema_version": max(2, data["schema_version"]),
+                                      "project_id": self.project_id, "name": name},
                      preserve_times=True)
         self._name = name
         self.legacy = False
 
     def resolve(self, relative):
         return resolve_asset_path(self.root, relative)
+
+    def add_scene(self, name, scene, *, scene_id=None):
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+            raise ValueError("Enter a scene name between 1 and 80 characters.")
+        name = name.strip()
+        scene_id = uuid4() if scene_id is None else scene_id
+        if scene_id in self.scenes or any(item.name.casefold() == name.casefold() for item in self.scenes.values()):
+            raise ValueError(f"Duplicate scene name or ID: {name}")
+        self.scenes[scene_id] = SceneAsset(scene_id, name, scene)
+        self.has_scene_catalog = True
+        return scene_id
+
+    @property
+    def startup_scene(self):
+        return self.scenes[self.startup_scene_id].scene
+
+    @staticmethod
+    def _scene_revision(data):
+        return json.dumps((data["scene"], data.get("scene_catalog")), default=_encode_special, sort_keys=True)
 
     def path(self, asset_id, kind):
         record = self.assets.get(asset_id)
@@ -258,6 +307,11 @@ class Project:
                     model_dependencies(path)
             except (OSError, ValueError) as exc:
                 messages.append(str(exc))
+        return messages + self.scene_diagnostics(scene, check_files=False)
+
+    def scene_diagnostics(self, scene, *, check_files=True):
+        messages = []
+        checked = set()
         for entity in scene.entities():
             for component in scene.components(entity.id):
                 reference = None
@@ -269,14 +323,26 @@ class Project:
                     record = self.assets.get(reference[0])
                     if record is None or record.kind != reference[1]:
                         messages.append(f"{entity.name}: unresolved {reference[1]} asset ID {reference[0]}")
+                    elif check_files and reference not in checked:
+                        checked.add(reference)
+                        try:
+                            path = self.path(*reference)
+                            if record.kind == "model":
+                                model_dependencies(path)
+                            else:
+                                read_texture_image(path)
+                        except (OSError, ValueError) as exc:
+                            messages.append(f"{entity.name}: {exc}")
         return messages
 
-    def save(self, scene, *, recovery=False):
+    def save(self, scene, *, recovery=False, scene_id=None):
         # Preserve metadata changes made by another editor session.
         manifest = self.resolve(MANIFEST)
         settings = self.settings
         if manifest.is_file():
             data, name = self._saved_manifest(manifest)
+            if self._scene_revision(data) != self._saved_scenes:
+                raise ValueError("Scenes changed on disk. Reopen the project before saving.")
             self.legacy = name is None
             if name is not None:
                 self._name = name
@@ -285,16 +351,31 @@ class Project:
                 settings = saved
             elif saved not in (self._saved_settings, settings):
                 raise ValueError("Project settings changed on disk. Reopen the project before editing them.")
-        _atomic_json(self.resolve(RECOVERY if recovery else MANIFEST), {
+        scene_id = self.scene_id if scene_id is None else scene_id
+        scenes = self.scenes | {scene_id: replace(self.scenes[scene_id], scene=scene)}
+        data = {
             "schema_version": 2, "name": self.name, "project_id": self.project_id,
             "settings": asdict(settings),
-            "scene": encode_scene(scene, self.scene_id),
+            "scene": encode_scene(scenes[self.scene_id].scene, self.scene_id),
             "assets": [asdict(record) for record in self.assets.values()],
-        })
+        }
+        if self.has_scene_catalog or self.startup_scene_id != self.scene_id:
+            if self.startup_scene_id not in scenes:
+                raise ValueError(f"Unknown startup scene: {self.startup_scene_id}")
+            data["schema_version"] = 3
+            data["scene_catalog"] = {
+                "primary_name": scenes[self.scene_id].name, "startup": str(self.startup_scene_id),
+                "additional": [{"name": item.name, "scene": encode_scene(item.scene, item.id)}
+                               for item in scenes.values() if item.id != self.scene_id],
+            }
+        revision = self._scene_revision(data)
+        _atomic_json(self.resolve(RECOVERY if recovery else MANIFEST), data)
         if not recovery:
             self.legacy = False
             self.settings = self._saved_settings = settings
-            self.scene = scene
+            self.scenes = scenes
+            self.scene = scenes[self.scene_id].scene
+            self._saved_scenes = revision
             self.discard_recovery()
 
     def recovery_available(self):

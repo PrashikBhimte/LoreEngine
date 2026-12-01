@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from loreengine.gameplay.room import is_room_scene
+from loreengine.gameplay.scenes import playback_scenes
 
 
 class ExportControls(QObject):
@@ -43,11 +44,11 @@ class ExportControls(QObject):
         layout = QFormLayout(dialog)
         startup = QComboBox()
         startup.addItem("Project scene", "scene")
-        if is_room_scene(window.document.scene):
+        if is_room_scene(project.scene):
             startup.addItem("First-person room", "room")
-            if window.story.graph is not None:
-                startup.addItem("Project story", "story")
-                startup.setCurrentIndex(startup.count() - 1)
+        if window.story.data is not None or window.story.load_error:
+            startup.addItem("Project story", "story")
+            startup.setCurrentIndex(startup.count() - 1)
         width = QSpinBox(minimum=320, maximum=3840, value=project.settings.width)
         height = QSpinBox(minimum=240, maximum=2160, value=project.settings.height)
         width.setEnabled(not project.settings.fullscreen)
@@ -83,10 +84,14 @@ class ExportControls(QObject):
         if not destination.text().strip():
             window.projects.warn("Choose a destination parent folder.")
             return
-        sources = window.scripts.prepare()
+        mode = startup.currentData()
+        if mode == "story" and window.story.graph is None:
+            window.projects.warn("Fix the findings in Story Tools → Validation before exporting Project story.")
+            return
+        sources = window.scripts.prepare(scenes=playback_scenes(project, mode, window.story.graph))
         if sources is None:
             return
-        self.start(project.root, destination.text().strip(), startup.currentData(),
+        self.start(project.root, destination.text().strip(), mode,
                    width.value(), height.value(), sources, system_vc_runtime=system_runtime.isChecked(),
                    output_parent=True, icon=icon.text().strip() or None)
 

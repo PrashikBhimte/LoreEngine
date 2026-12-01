@@ -2,15 +2,18 @@ from math import atan2, degrees, hypot
 from pathlib import Path
 import subprocess
 import sys
+from time import monotonic, sleep
 import wave
 
 import pytest
 from direct.showbase.MessengerGlobal import messenger
-from panda3d.core import PNMImage
+from panda3d.core import PNMImage, WindowProperties
 
 from loreengine.assets.project import read_json
+from loreengine.gameplay.loading import GameSource, LoadingGame
 from loreengine.gameplay.room import DOOR, KEY, NOTE, SWITCH, make_room, prepare_audio
 from loreengine.gameplay.__main__ import approved_room_sources
+from loreengine.gameplay.scenes import dispatch_id
 from loreengine.gameplay.session import RoomSession
 from loreengine.gameplay.story_mode import SCENES, StoryWindow, load_slot
 from loreengine.gameplay.window import GameWindow
@@ -18,8 +21,11 @@ from loreengine.narrative.storage import StorySlot
 from loreengine.narrative.story import Graph, Story
 from loreengine.runtime.backend import FIXED_STEP, Runtime
 from loreengine.runtime.components import ScriptBinding
+from loreengine.runtime.scene import Transform
 from loreengine.assets.project import Project
 from loreengine.sdk.source import read_source
+from tools.stage10_demo import create as create_last_room
+from tools.stage15_fixture import retry_fixture
 
 
 @pytest.fixture
@@ -297,6 +303,107 @@ def test_story_window_consumes_native_events_and_resumes_in_new_scene(tmp_path, 
         finally:
             hud.close()
             room.close()
+
+
+@pytest.mark.parametrize("read_note, ending", [(False, "Quiet Exit"), (True, "Report Filed")])
+def test_authored_transition_retries_in_same_native_window(tmp_path, read_note, ending):
+    project = create_last_room(tmp_path / "room")
+    model, pyramid = retry_fixture(project, tmp_path / "fixtures")
+    audio_dir = tmp_path / "audio"
+    audio_dir.mkdir()
+    audio, cues = prepare_audio(audio_dir, make_room())
+    source = GameSource("story", root=project.root, save_dir=tmp_path / "saves", audio=audio, cues=cues)
+    with Runtime(None, camera_controls=False, sync_video=False) as runtime:
+        window = runtime.window
+        handle = window.getWindowHandle().getIntHandle()
+        game = LoadingGame(runtime, source)
+        try:
+            assert not game.overlay.isHidden()
+
+            def finish_loading():
+                deadline = monotonic() + 8
+                while not game.overlay.isHidden() and not game.failed and monotonic() < deadline:
+                    game.update(0)
+                    runtime._base.graphicsEngine.renderFrame()
+                    sleep(0.003)
+                assert game.overlay.isHidden() or game.failed
+                assert runtime.window == window and window.getWindowHandle().getIntHandle() == handle
+
+            finish_loading()
+            assert game.hud.story.node_id == "find_key"
+            messenger.send("f9")
+            assert game.hud.pending is None
+            assert game.hud.notice == "No manual save yet. Press F5 to save."
+            first_scene, room = runtime.scene_root, game.session
+            advance(room, 1)
+            if read_note:
+                walk_to(room, 2.55, -0.9)
+                aim_at(room, NOTE)
+                room.interact()
+                room.escape()
+            walk_to(room, 0, -2.2)
+            walk_to(room, -2.8, -2.2)
+            aim_at(room, KEY)
+            room.interact()
+            if read_note:
+                room.escape()
+                game.hud._foreground = True
+                game.hud.refresh()
+                assert "S Save story" in game.hud.modal_text.getText()
+                messenger.send("s")
+                room.escape()
+            else:
+                messenger.send("f5")
+            assert game.hud.notice == "Story saved"
+            saved_story, saved_room = load_slot(game.hud.slot, authored=True)
+            assert saved_story.node_id == "unlock" and saved_room["key"]
+            walk_to(room, 0, -2.2)
+            walk_to(room, 0, 3.9)
+            aim_at(room, DOOR)
+            room.interact()
+            parked = model.rename(model.with_suffix(".held"))
+            walk_to(room, 0, 6.9)
+            assert runtime._audio._voices
+            game.update(0)
+            finish_loading()
+            assert game.failed and "missing model asset" in game.status.getText()
+            assert game.controls.getText() == "R Retry    Q Quit"
+            assert runtime.world.getNumRigidBodies() == runtime.world.getNumCharacters() == runtime.world.getNumGhosts() == 0
+            assert first_scene.getParent().isEmpty() and not runtime._audio._voices and runtime._scripts is None
+            assert not (source.save_dir / "checkpoint.json").exists()
+            properties = WindowProperties()
+            properties.setSize(850, 560)
+            window.requestProperties(properties)
+            deadline = monotonic() + 3
+            while window.getXSize() != 850 and monotonic() < deadline:
+                runtime._base.taskMgr.step()
+            assert (window.getXSize(), window.getYSize()) == (850, 560)
+
+            parked.rename(model)
+            messenger.send("r")
+            finish_loading()
+            assert not game.failed and game.hud.story.node_id == "arrival"
+            assert "brass" in game.session.inventory and game.session.door_open
+            dispatch = project.scenes[dispatch_id(project)].scene
+            assert runtime.position(pyramid) == pytest.approx(dispatch.component(pyramid, Transform).position)
+            assert runtime.entity_node(pyramid).find("**/+GeomNode")
+            checkpoint, state = load_slot(game.hud.slot, checkpoint=True, authored=True)
+            assert checkpoint.remaining == 2.5 and state["position"] == pytest.approx((0, -2.1, 0.8))
+            for _ in range(30):
+                game.update(0.1)
+            game.hud.choose(int(read_note))
+            assert game.hud.modal_title.getText() == ending
+            messenger.send("f9")
+            game.update(0)
+            finish_loading()
+            assert game.hud.story.node_id == "unlock" and game.session.scene == "room"
+            assert game.session.path.getX() == pytest.approx(-2.8, abs=0.1)
+            messenger.send("f8")
+            game.update(0)
+            finish_loading()
+            assert game.hud.story.node_id == "arrival" and game.session.scene == "dispatch"
+        finally:
+            game.close()
 
 
 def test_broken_story_cli_names_missing_reference():

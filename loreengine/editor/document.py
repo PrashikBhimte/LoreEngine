@@ -123,6 +123,7 @@ class EditorDocument(QObject):
         super().__init__()
         self.scene = scene
         self.project = None
+        self.scene_id = None
         self.history = QUndoStack(self)
         self._selection: UUID | None = None
 
@@ -156,8 +157,12 @@ class EditorDocument(QObject):
 
     def open_project(self, project):
         self.project = project
+        self.switch_scene(project.startup_scene_id)
+
+    def switch_scene(self, scene_id):
+        self.scene_id = scene_id
         self.history.clear()
-        self._apply_scene(project.scene, None)
+        self._apply_scene(self.project.scenes[scene_id].scene, None)
 
     def edit_material(self, entity_id, material):
         after = copy_scene(self.scene)

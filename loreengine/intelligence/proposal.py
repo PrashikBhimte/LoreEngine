@@ -27,7 +27,8 @@ def _binding(document, entity_id):
 
 def _fingerprint(document):
     project = document.project
-    data = [encode_scene(document.scene, project.scene_id), [asdict(asset) for asset in project.assets.values()]]
+    data = [encode_scene(document.scene, getattr(document, "scene_id", None) or project.scene_id),
+            [asdict(asset) for asset in project.assets.values()]]
     return sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
 
 

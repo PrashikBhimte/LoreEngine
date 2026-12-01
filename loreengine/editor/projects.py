@@ -9,7 +9,7 @@ from PySide6.QtCore import QMimeData, QObject, QRunnable, QThreadPool, QTimer, Q
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -17,7 +17,8 @@ from loreengine.assets.codec import decode_scene
 from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, export_prefab, import_prefab, prefab_dependencies
 from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
 from loreengine.assets.settings import ProjectSettings
-from loreengine.runtime.components import BoxMesh, MaterialOverride, ModelAsset
+from loreengine.runtime.components import BoxMesh, Camera, MaterialOverride, ModelAsset
+from loreengine.runtime.scene import Scene, Transform
 
 from .project_catalog import ProjectCatalog
 from .viewport import ASSET_MIME
@@ -79,6 +80,9 @@ class ProjectControls(QObject):
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
         self.settings_action = window._action("Project Settings…", self.settings_dialog)
         menu.addActions([self.new_action, self.open_action, self.save_action, self.settings_action])
+        self.scenes_menu = QMenu("Scenes", menu)
+        menu.addMenu(self.scenes_menu)
+        self.scenes_menu.aboutToShow.connect(self.refresh_scenes)
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
@@ -176,6 +180,61 @@ class ProjectControls(QObject):
         if self.settings is not None:
             self.settings.setValue(LAST_PROJECT_KEY, str(project.root))
             self.settings.sync()
+
+    def refresh_scenes(self):
+        menu, project = self.scenes_menu, self.project
+        menu.clear()
+        if project is None:
+            return
+        create = menu.addAction("New Scene…", self.new_scene)
+        create.setEnabled(not self.dirty())
+        startup = menu.addAction("Set Current as Startup Scene", self.set_startup_scene)
+        startup.setEnabled(self.document.scene_id != project.startup_scene_id)
+        menu.addSeparator()
+        for item in project.scenes.values():
+            name = item.name + (" (Startup)" if item.id == project.startup_scene_id else "")
+            action = menu.addAction(name)
+            action.triggered.connect(lambda checked, scene_id=item.id: self.switch_scene(scene_id))
+            action.setCheckable(True)
+            action.setChecked(item.id == self.document.scene_id)
+
+    def switch_scene(self, scene_id):
+        if scene_id == self.document.scene_id:
+            return True
+        if self.dirty():
+            self.warn("Save Project before switching scenes.")
+            return False
+        self.stop_audio()
+        self.document.switch_scene(scene_id)
+        self.log(f"Editing scene {self.project.scenes[scene_id].name}.")
+        for message in self.project.scene_diagnostics(self.document.scene, check_files=False):
+            self.warn(message)
+        return True
+
+    def new_scene(self):
+        name, accepted = QInputDialog.getText(self.window, "New Scene", "Scene name")
+        if not accepted or self.dirty():
+            return
+        scene = Scene()
+        camera = scene.create("Player view")
+        scene.add_component(camera.id, Camera(74))
+        scene.set_transform(camera.id, Transform((0, -3.7, 1.7)))
+        try:
+            scene_id = self.project.add_scene(name, scene)
+        except ValueError as exc:
+            self.error("Could not create scene", exc)
+            return
+        self.switch_scene(scene_id)
+        self.asset_dirty = True
+        self.window.story.refresh()
+        self.window.sync_controls()
+
+    def set_startup_scene(self):
+        self.project.startup_scene_id = self.document.scene_id
+        self.asset_dirty = True
+        self.window.story.refresh()
+        self.log(f"Startup scene: {self.project.scenes[self.document.scene_id].name}.")
+        self.window.sync_controls()
 
     def reopen_last_project(self):
         if self.settings is None or self.project is not None:
@@ -349,7 +408,7 @@ class ProjectControls(QObject):
     def save_current(self):
         try:
             with self.catalog.edit():
-                self.project.save(self.document.scene)
+                self.project.save(self.document.scene, scene_id=self.document.scene_id)
                 self.window.story.save()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.error("Could not save project", exc)
@@ -357,6 +416,8 @@ class ProjectControls(QObject):
         self.asset_dirty = False
         self.update_title()
         self.document.history.setClean()
+        self.window.story.validate()
+        self.window.sync_controls()
         self.log("Saved project.json.")
         return True
 
@@ -366,7 +427,7 @@ class ProjectControls(QObject):
         try:
             if self.dirty():
                 with self.catalog.edit():
-                    self.project.save(self.document.scene, recovery=True)
+                    self.project.save(self.document.scene, recovery=True, scene_id=self.document.scene_id)
                 self.update_title()
             else:
                 self.project.discard_recovery()
@@ -622,6 +683,7 @@ class ProjectControls(QObject):
             self.new_action.setEnabled(False)
             self.open_action.setEnabled(False)
         self.settings_action.setEnabled(enabled and self.project is not None)
+        self.scenes_menu.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.import_button.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.music_import.setEnabled(self.import_button.isEnabled())
         selected = self.document.selection

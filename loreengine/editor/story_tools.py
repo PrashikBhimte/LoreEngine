@@ -12,8 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from loreengine.assets.project import _atomic_json, read_json
-from loreengine.gameplay.story_mode import SCENES
-from loreengine.narrative.story import Graph
+from loreengine.gameplay.scenes import project_graph, story_scenes
 
 
 def edges(node):
@@ -71,8 +70,16 @@ class StoryTools(QTabWidget):
         self.view = GraphView(self)
         self.edge = QComboBox()
         self.connect_edge = button("Connect to node", self.arm)
+        self.chapter_scene = QComboBox()
+        self.assign_scene = button("Apply Chapter Scene", self.apply_chapter_scene)
+        self.start_node = button("Set as Story Start", self.apply_start)
+        self.destination = QLabel()
+        self.destination.setTextFormat(Qt.TextFormat.PlainText)
+        self.edge.currentIndexChanged.connect(self.show_destination)
         self.status = QLabel()
-        self.addTab(self.page(self.view, self.edge, self.connect_edge, self.status), "Graph")
+        self.addTab(self.page(self.view, self.edge, self.connect_edge, self.destination,
+                              self.form(("Chapter scene", self.chapter_scene), ("", self.assign_scene),
+                                        ("", self.start_node)), self.status), "Graph")
         self.subtitle = QLineEdit()
         self.choice = QComboBox()
         self.label = QLineEdit()
@@ -194,6 +201,8 @@ class StoryTools(QTabWidget):
         self.edge.clear()
         self.edge.addItems([label for label, _, _ in edges(node)])
         self.connect_edge.setEnabled(self.edge.count() > 0)
+        self.refresh_chapter()
+        self.show_destination()
         self.dialogue.setEnabled(bool(node))
         self.objectives.setEnabled(bool(node))
         self.subtitle.setText(str(node.get("subtitle", "")))
@@ -226,7 +235,7 @@ class StoryTools(QTabWidget):
         try:
             if self.load_error:
                 raise ValueError(self.load_error)
-            self.graph = Graph(self.data, SCENES)
+            self.graph = project_graph(self.window.document.project, self.data)
         except (ValueError, TypeError) as exc:
             self.finding(str(exc), next((key for key in nodes if str(exc).startswith(f"node {key} ")), None))
         else:
@@ -234,6 +243,58 @@ class StoryTools(QTabWidget):
                 self.finding(warning, warning.removeprefix("unreachable node: "))
             if not self.findings.count():
                 self.finding("No graph findings.")
+
+    def chapter_for(self, node):
+        chapter = node.get("chapter") if isinstance(node, dict) else None
+        item = self.table("chapters").get(chapter) if isinstance(chapter, str) else None
+        return item if isinstance(item, dict) else None
+
+    def refresh_chapter(self):
+        project = self.window.document.project
+        chapter = self.chapter_for(self.node())
+        self.chapter_scene.clear()
+        if project is not None and chapter is not None:
+            for item in project.scenes.values():
+                self.chapter_scene.addItem(item.name, str(item.id))
+            key = chapter.get("scene")
+            target = story_scenes(project).get(key) if isinstance(key, str) else None
+            index = self.chapter_scene.findData(str(target.id)) if target else -1
+            self.chapter_scene.setCurrentIndex(index)
+        self.assign_scene.setEnabled(self.chapter_scene.count() > 0)
+        self.start_node.setEnabled(bool(self.node()) and self.data.get("start") != self.node_id)
+
+    def show_destination(self):
+        index = self.edge.currentIndex()
+        links = edges(self.node())
+        if not 0 <= index < len(links):
+            self.destination.clear()
+            return
+        _, owner, field = links[index]
+        key = owner.get(field)
+        node = self.table("nodes").get(key) if isinstance(key, str) else None
+        chapter = self.chapter_for(node)
+        scene = chapter.get("scene") if chapter is not None else None
+        project = self.window.document.project
+        target = story_scenes(project).get(scene) if isinstance(scene, str) and project else None
+        label = target.name if target else f"unresolved scene {scene!r}"
+        self.destination.setText(f"Destination: {key} → {label}")
+
+    def apply_chapter_scene(self):
+        chapter = self.chapter_for(self.node())
+        key = self.chapter_scene.currentData()
+        if chapter is not None and key is not None:
+            project = self.window.document.project
+            current = chapter.get("scene")
+            target = story_scenes(project).get(current) if isinstance(current, str) else None
+            if target is not None and str(target.id) == key:
+                return
+            data = deepcopy(self.data)
+            data["chapters"][self.node()["chapter"]]["scene"] = key
+            self.edit("Set chapter scene", data)
+
+    def apply_start(self):
+        if self.node():
+            self.edit("Set story start", self.data | {"start": self.node_id})
 
     def finding(self, message, node_id=None):
         self.findings.addItem(message)

@@ -11,17 +11,15 @@ from struct import unpack
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from time import sleep
 from zipfile import ZipFile
 
 from panda3d.core import PNMImage, StringStream
 
 from loreengine.assets.formats import model_dependencies
 from loreengine.assets.project import Project, _atomic_json, read_json
-from loreengine.gameplay.__main__ import approved_room_sources
 from loreengine.gameplay.room import is_room_scene, make_room, prepare_audio
-from loreengine.gameplay.story_mode import SCENES
-from loreengine.narrative.story import Graph
-from loreengine.runtime.components import Camera
+from loreengine.gameplay.scenes import approved_room_sources, playback_scenes, project_graph, validate_camera
 
 from .inventory import CG_HASHES, digest, inventory, require_review
 
@@ -40,6 +38,7 @@ setup(name="loreengine-export", version="0.0.0",
 """
 ENGINE_PACKAGES = ("assets", "gameplay", "narrative", "runtime", "sdk")
 FREEZER_APP = "LoreEngineGame"
+PUBLISH_RETRY_DELAYS = (0.1, 0.25, 0.5, 1, 2, 3)
 
 
 def preflight(root, startup, resolution, approvals):
@@ -49,24 +48,27 @@ def preflight(root, startup, resolution, approvals):
     width, height = project.settings.resolution if resolution is None else resolution
     if not 320 <= width <= 3840 or not 240 <= height <= 2160:
         raise ValueError("resolution must fit within 320×240 through 3840×2160")
-    if startup != "scene" and not is_room_scene(project.scene):
-        raise ValueError("room and story startup need the first-person room project")
-    if sum(isinstance(component, Camera) for entity in project.scene.entities()
-           for component in project.scene.components(entity.id)) != 1:
-        raise ValueError("the startup project needs exactly one camera")
-    messages = project.diagnostics(project.scene)
+    if startup == "room" and not is_room_scene(project.scene):
+        raise ValueError("room startup needs the first-person room project")
+    graph = project_graph(project, read_json(project.resolve("story.json"))) if startup == "story" else None
+    scenes = playback_scenes(project, startup, graph)
+    validate_camera(scenes[0], "The startup project")
+    messages = project.diagnostics(scenes[0])
+    for scene in scenes[1:]:
+        messages.extend(project.scene_diagnostics(scene, check_files=False))
     if messages:
         raise ValueError("\n".join(messages))
-    if startup == "story":
-        Graph(read_json(project.resolve("story.json")), SCENES)
-    return project, approved_room_sources(project, approvals)
+    return project, approved_room_sources(project, approvals, scenes=scenes)
 
 
 def stage_project(project, sources, startup, resolution, output):
     game = output / "game"
     game.mkdir()
     staged = Project(game, project.scene_id, project.scene, project.assets.values(),
-                     name=project.name, project_id=project.project_id, settings=project.settings)
+                     name=project.name, project_id=project.project_id, settings=project.settings,
+                     scene_name=project.scenes[project.scene_id].name,
+                     additional_scenes=[item for item in project.scenes.values() if item.id != project.scene_id],
+                     startup_scene_id=project.startup_scene_id if project.has_scene_catalog else None)
     staged.save(project.scene)
     for record in project.assets.values():
         source = project.path(record.id, record.kind)
@@ -78,10 +80,11 @@ def stage_project(project, sources, startup, resolution, output):
                 destination = staged.resolve(target.parent.relative_to(game).as_posix() + "/" + name)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(resource, destination)
+    graph = None
     if startup == "story":
         target = staged.resolve("story.json")
         shutil.copyfile(project.resolve("story.json"), target)
-        Graph(read_json(target), SCENES)
+        graph = project_graph(staged, read_json(target))
     for relative, source in sources.items():
         target = staged.resolve(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +92,8 @@ def stage_project(project, sources, startup, resolution, output):
         target.write_bytes(raw)
         if digest(target) != source.digest:
             raise ValueError(f"approved script changed during export: {relative}")
+    digests = {name: source.digest for name, source in sources.items()}
+    approved_room_sources(staged, digests, scenes=playback_scenes(staged, startup, graph))
     if startup != "scene":
         audio = output / "audio-work"
         audio.mkdir()
@@ -96,9 +101,9 @@ def stage_project(project, sources, startup, resolution, output):
         generated.root.rename(output / "cues")
         shutil.rmtree(audio)
     _atomic_json(output / "game.json", {"id": str(project.scene_id), "project_id": str(project.project_id),
-                 "startup": startup,
+                 "startup": startup, "title": project.name, "fullscreen": project.settings.fullscreen,
                  "resolution": list(project.settings.resolution if resolution is None else resolution),
-                 "sources": {name: source.digest for name, source in sources.items()}})
+                 "sources": digests})
 
 
 def read_icon(path):
@@ -217,6 +222,27 @@ def use_system_vc_runtime(payload):
     return sorted(removed)
 
 
+def publish_payload(payload, output, log):
+    for delay in (*PUBLISH_RETRY_DELAYS, None):
+        if output.exists():
+            raise ValueError(f"Choose a new output folder. {output} already exists.")
+        try:
+            payload.rename(output)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in {5, 32, 33}:
+                raise
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write(f"\nCould not publish the completed export: {exc}\n")
+                if delay is not None:
+                    stream.write(f"Retrying publication in {delay:g} seconds.\n")
+            if delay is None:
+                raise OSError(f"Windows denied access while publishing the completed export to {output}. "
+                              f"See the build log at {log}.") from exc
+            sleep(delay)
+        else:
+            return
+
+
 def build(root, output, *, startup="story", resolution=None, approvals=None, wheel=None, cg_free=False,
           system_vc_runtime=False, output_parent=False, icon=None):
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
@@ -240,7 +266,7 @@ def build(root, output, *, startup="story", resolution=None, approvals=None, whe
     if cg_free and wheel_digest == PANDA_SHA:
         raise ValueError("the stock Panda3D wheel includes NVIDIA Cg; provide a Cg-free wheel")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix="loreexport-", dir=output.parent) as temporary:
+    with TemporaryDirectory(prefix="loreexport-", dir=output.parent, ignore_cleanup_errors=True) as temporary:
         work = Path(temporary)
         log = output.with_name(output.name + ".build.log")
         try:
@@ -273,7 +299,7 @@ def build(root, output, *, startup="story", resolution=None, approvals=None, whe
             sbom["external_runtime"] = {"name": "Microsoft Visual C++ v14 Redistributable x64",
                                         "source": VC_REDIST_URL, "omitted_files": removed}
         _atomic_json(payload / "sbom.json", sbom)
-        payload.rename(output)
+        publish_payload(payload, output, log)
     return output
 
 

@@ -20,11 +20,13 @@ SPAWN = (0, -3.7, 1.7)
 
 
 def is_room_scene(scene):
-    names = {entity.id: entity.name for entity in scene.entities()}
-    return all(names.get(entity_id) == name for entity_id, name in (
-        (DOOR, "Exit door"), (KEY, "Brass key"), (NOTE, "Maintenance note"),
-        (ROOM_LIGHT, "Room light"), (SWITCH, "Light switch"),
-    ))
+    try:
+        for entity_id in (DOOR, KEY, NOTE, SWITCH):
+            scene.component(entity_id, BoxBody)
+        scene.component(ROOM_LIGHT, PointLight)
+    except KeyError:
+        return False
+    return True
 
 
 def make_room():
@@ -61,6 +63,7 @@ def make_room():
     for y in (-3, -1, 1, 3):
         box("Floor stripe", (0, y, 0.006), (0.12, 0.64, 0.012), (0.63, 0.49, 0.23), solid=False)
     camera = scene.create("Player view")
+    scene.set_transform(camera.id, Transform(SPAWN))
     scene.add_component(camera.id, Camera(74))
     ambient = scene.create("Ambient")
     scene.add_component(ambient.id, AmbientLight((0.38, 0.38, 0.44, 1)))
@@ -88,6 +91,7 @@ def make_dispatch():
         scene.add_component(entity.id, BoxMesh(size, (*color, 1), 0.36))
         scene.add_component(entity.id, BoxBody(size))
     camera = scene.create("Player view")
+    scene.set_transform(camera.id, Transform((0, -2.1, 0.8)))
     scene.add_component(camera.id, Camera(74))
     ambient = scene.create("Ambient")
     scene.add_component(ambient.id, AmbientLight((0.40, 0.42, 0.45, 1)))

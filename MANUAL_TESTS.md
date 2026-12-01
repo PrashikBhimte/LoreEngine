@@ -198,11 +198,13 @@ Approval (2026-12-01): User approved Stage 14 conditional on the later plan cove
 
 ## Stage 15 — Authored scenes and single-window loading
 
-See the [draft Stage 15 manual guide](docs/stages/15-manual.md).
+See the [Stage 15 manual guide](docs/stages/15-manual.md).
 
-- [ ] M15-01 — Edit both demo rooms.
-- [ ] M15-02 — Load and transition in one window.
-- [ ] M15-03 — Handle transition failure.
+- [x] M15-01 — Edit both demo rooms. | Actual: pass | Evidence: user confirmed on Windows, 2026-12-01.
+- [x] M15-02 — Load and transition in one window. | Actual: pass on retest | Evidence: user confirmed on Windows after reporting the F9 save and final export rename issues, 2026-12-01.
+- [x] M15-03 — Handle transition failure. | Actual: pass | Evidence: user confirmed on Windows, 2026-12-01.
+
+Approval (2026-12-01): "also I approve this stage"
 
 ## Stage 16 — Game menus, openings and save slots
 
