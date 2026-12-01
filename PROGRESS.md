@@ -1,5 +1,15 @@
 # Codex evidence log
 
+## Stage 21 approval — 2026-12-01
+
+The user passed M21-01, approved Stage 21, and authorized the checkpoint. The checkpoint uses the existing automated evidence. Stage 22 remains pending at the user's request.
+
+## Stage 21 manual handoff — 2026-12-01
+
+- Added editable templates for Settings, display confirmation, Pause, Loading, Loading Error, Save, Load, Overwrite, About, Credits, Licenses, and Notice Error. Bound sliders, input controls, display confirmation, live progress, and action lists to the existing runtime services. Authors can set numbered slot count and labels. Populated older numbered saves remain loadable.
+- On Windows x64, `tests/integration/test_stage21.py` exited 0 with **2 passed in 8.40 seconds**. The editor check created and staged the authored layouts and rejected a confirmation screen missing Revert. The native check verified live and persisted volume, resolution selection, display rollback, authored loading, named save and overwrite cancellation, older slot visibility, and recovery after replacing the missing Dispatch model.
+- Verified the scratch fixture command. Reviewed route validation, input timing, display rollback, save compatibility, and export staging. No new dependencies. The full frozen export and manual appearance remain outside the focused run. [Stage 21 manual guide](docs/stages/21-manual.md)
+
 ## Stage 20 approval — 2026-12-01
 
 The user confirmed all Stage 20 manual checks passed and authorized the checkpoint. Used the existing automated evidence.

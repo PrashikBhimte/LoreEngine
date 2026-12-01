@@ -6,13 +6,17 @@ from uuid import UUID
 
 from panda3d.core import DynamicTextFont, Filename
 
+from .screen_routes import ROUTES
+
 
 ACTIONS = {
     "continue": "Continue", "new_game": "New Game", "load": "Load", "about": "About",
     "credits": "Credits", "licenses": "Licenses", "settings": "Settings", "quit": "Quit",
 }
+ACTIONS.update({action: action.replace("_", " ").title() for _, actions, _ in ROUTES.values()
+                for action in actions if action not in ACTIONS})
 WIDGETS = ("title", "body", "label", "button", "container", "image", "slider", "dropdown", "toggle",
-           "key_capture", "progress", "scroll", "list")
+           "key_capture", "progress", "scroll", "list", "action_list")
 ANCHORS = ("proportional", "left", "center", "right", "stretch")
 
 
@@ -97,7 +101,7 @@ class Widget:
                        for text in self.options)):
             raise ValueError("Options and rows must be short, nonempty text.")
         object.__setattr__(self, "options", tuple(self.options))
-        if self.kind == "dropdown" and not self.options:
+        if self.kind == "dropdown" and not self.options and self.channel != "display.resolution":
             raise ValueError("A dropdown needs at least one option.")
         if self.kind == "image" and self.image is None:
             raise ValueError("Choose an image asset.")
@@ -154,6 +158,11 @@ class ScreenLayout:
 
     def require_actions(self, screen):
         actions = {item.action for item in self.widgets if item.kind == "button"}
+        allowed = {"continue", "new_game", "load", "about", "credits", "licenses", "settings", "quit"}
+        if not actions.issubset(allowed) or any(item.kind == "action_list" for item in self.widgets):
+            raise ValueError("The opening and main menu only accept their navigation actions.")
+        if any(item.channel.startswith(("settings.", "display.", "loading.")) for item in self.widgets):
+            raise ValueError("Use a Game Screens layout for live settings, display or loading values.")
         if screen == "opening" and "continue" not in actions:
             raise ValueError("Opening needs a Continue button.")
         if screen == "menu" and ("quit" not in actions or not actions.intersection(("new_game", "load"))):

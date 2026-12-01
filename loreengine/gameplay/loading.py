@@ -129,6 +129,7 @@ class LoadingGame:
         self.future = self.builder = self.prepared = None
         self.request = None
         self.failed = False
+        self.authored_loading = False
         self.overlay = DirectFrame(parent=runtime.overlay_root, frameSize=(-8, 8, -1.1, 1.1),
                                    frameColor=BACKGROUND)
         self.art = ScreenArt(self.overlay)
@@ -161,14 +162,23 @@ class LoadingGame:
         data = self.menus.data if self.menus is not None else None
         image = data.images.get("loading") if data else None
         self.art.show(image, self.runtime.window)
-        self.display_until = perf_counter() + (ART_PREVIEW_SECONDS if image is not None else 0)
+        self.authored_loading = bool(data and self.menus.route("loading"))
+        self.display_until = perf_counter() + (ART_PREVIEW_SECONDS if image is not None or self.authored_loading else 0)
         self.title.setText((data.presentation.loading_title if data else "") or
                            ("Loading game" if self.opening_menu else "Loading scene"))
         self.copy.setText(data.presentation.loading_text if data else "")
         self.status.setText("Preparing project…" if self.opening_menu else "Preparing scene data…")
         self.controls.setText("Q Quit")
-        self.overlay.show()
         self.release_scene()
+        if self.authored_loading:
+            self.overlay.hide()
+            stop = self.runtime.request_stop
+            self.menus.show(self.title.getText(), self.copy.getText(), [], screen="loading", route="loading",
+                            commands={"quit": stop},
+                            bindings={"loading.status": (self.status.getText(), None, ()),
+                                      "loading.progress": (0, None, ())})
+        else:
+            self.overlay.show()
         self.runtime.set_frame_driver(self.update)
         self.future = (self.executor.submit(self.source.prepare_menu) if self.opening_menu
                        else self.executor.submit(self.source.prepare, request))
@@ -205,15 +215,15 @@ class LoadingGame:
             self.begin(self.request)
 
     def quit_loading(self):
-        if self.failed or not self.overlay.isHidden():
+        if self.failed or self.authored_loading or not self.overlay.isHidden():
             self.runtime.request_stop()
 
     def update(self, seconds):
         if self.menus is not None and self.menus.data is not None:
-            self.menus.settings.display.tick()
+            self.menus.settings.tick()
         if self.failed:
             return
-        if self.overlay.isHidden():
+        if self.overlay.isHidden() and not self.authored_loading:
             if self.menus is not None and self.menus.ui.visible:
                 return
             if self.hud is None:
@@ -268,6 +278,7 @@ class LoadingGame:
             self.release_scene()
             self.runtime.set_frame_driver(self.update)
             self.failed = True
+            self.authored_loading = False
             self.title.setText("Could not load scene")
             self.status.setText(str(exc)[:260])
             self.controls.setText("R Retry    Q Quit")
@@ -276,7 +287,11 @@ class LoadingGame:
                 self.menus.failure(str(exc)[:1000])
 
     def show_progress(self):
-        self.status.setText(f"{self.prepared.name}\nBuilding scene: {self.built} of {self.total} entities")
+        message = f"{self.prepared.name}\nBuilding scene: {self.built} of {self.total} entities"
+        self.status.setText(message)
+        if self.authored_loading:
+            self.menus.ui.widgets.sync_value("loading.status", message)
+            self.menus.ui.widgets.sync_value("loading.progress", self.built / self.total if self.total else 1)
 
     def activate(self, data):
         runtime = self.runtime
@@ -311,6 +326,9 @@ class LoadingGame:
         runtime.set_frame_driver(self.update)
         self.overlay.hide()
         self.art.show(None, runtime.window)
+        if self.authored_loading:
+            self.menus.ui.hide()
+            self.authored_loading = False
         LOG.info("Loaded scene %s", data.name)
 
     def close(self):
@@ -320,6 +338,7 @@ class LoadingGame:
         self.runtime.set_frame_driver(None)
         if self.menus is not None:
             if self.menus.data is not None:
+                self.menus.settings.flush()
                 self.menus.settings.capture.ignoreAll()
             self.menus.ui.destroy()
         for widget in (self.title, self.copy, self.status, self.controls, self.loading_panel, self.overlay):

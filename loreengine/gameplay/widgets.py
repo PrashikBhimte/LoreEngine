@@ -1,5 +1,6 @@
 """Native controls for authored screen documents."""
 
+from dataclasses import replace
 from functools import partial
 
 from direct.gui import DirectGuiGlobals as DGG
@@ -18,6 +19,7 @@ class ScreenWidgets:
         self.listeners = {}
         self.keyboard = {}
         self.scrollbars = {}
+        self.row_focus = {}
         self.capturing = False
 
     def select_font(self, fonts, text):
@@ -28,12 +30,17 @@ class ScreenWidgets:
                 return font
         return fonts[0] if fonts else None
 
-    def build(self, layout, title, body, actions, fonts, images, aspect):
+    def build(self, layout, title, body, actions, fonts, images, aspect, *, bindings=None, rows=()):
         content = {"title": title, "body": body}
+        self.bindings = bindings or {}
+        for channel, (value, _, _) in self.bindings.items():
+            self.values.setdefault(channel, value)
         for layer, (item, (left, top, w, h)) in enumerate(layout.resolve(aspect)):
             width, height, size = 2 * w, 2 * h, 2 * item.size
             x, z = 2 * left - 1 + w, 1 - 2 * top - h
             text = item.text or content.get(item.kind, "")
+            if item.channel in self.bindings and self.bindings[item.channel][2]:
+                item = replace(item, options=self.bindings[item.channel][2])
             font = self.select_font(fonts, text + "".join(item.options))
             text_font = {"text_font": font} if font is not None else {}
             font_arg = {"font": font} if font is not None else {}
@@ -43,8 +50,13 @@ class ScreenWidgets:
             text_args = dict(text=text, text_fg=item.ink, text_scale=size, text_pos=(0, -size / 3),
                              text_wordwrap=width / size, **text_font)
             if item.kind in ("title", "body", "label"):
-                OnscreenText(parent=self.menu.page, text=text, pos=(x, z), scale=size,
-                             wordwrap=width / size, fg=item.ink, sort=layer, **font_arg)
+                label = OnscreenText(parent=self.menu.page, text=text, pos=(x, z), scale=size,
+                                     wordwrap=width / size, fg=item.ink, sort=layer, mayChange=True, **font_arg)
+                if item.channel in self.bindings:
+                    def update(value, label=label, prefix=item.text):
+                        label.setText(f"{prefix} {value}".strip())
+                    update(self.values[item.channel])
+                    self.listeners.setdefault(item.channel, []).append(update)
             elif item.kind == "container":
                 DirectFrame(**common)
             elif item.kind == "image":
@@ -60,6 +72,8 @@ class ScreenWidgets:
                 DirectFrame(frameTexture=texture, **common)
             elif item.kind in ("scroll", "list"):
                 self.add_scroll(item, text, common, width, height, size, font_arg)
+            elif item.kind == "action_list":
+                self.add_rows(item, rows, common, width, height, size, text_font)
             else:
                 self.add_control(item, actions, common, text_args, size)
 
@@ -70,6 +84,14 @@ class ScreenWidgets:
         for listener in self.listeners.get(channel, ()):
             if listener is not source:
                 listener(value)
+
+    def change_value(self, channel, value, source=None):
+        if self.values[channel] == value:
+            return
+        self.sync_value(channel, value, source)
+        setter = self.bindings.get(channel, (None, None, ()))[1]
+        if setter is not None:
+            setter(value)
 
     def add_control(self, item, actions, common, text_args, size):
         index = len(self.menu.buttons)
@@ -82,7 +104,7 @@ class ScreenWidgets:
             widget = DirectSlider(range=(0, 1), value=initial, scrollSize=0.05,
                                   thumb_frameColor=item.focus, **common)
             listener = widget.setValue
-            widget["command"] = lambda: self.sync_value(channel, widget.getValue(), listener)
+            widget["command"] = lambda: self.change_value(channel, widget.getValue(), listener)
             self.keyboard[index] = lambda step: widget.setValue(max(0, min(1, widget.getValue() + 0.05 * step)))
             if item.text:
                 font = text_args.get("text_font")
@@ -93,7 +115,7 @@ class ScreenWidgets:
             widget = DirectOptionMenu(items=list(item.options), initialitem=round(initial * maximum),
                                       popupMarkerBorder=(0.016, 0.016), **common, **text_args, **relief)
             listener = lambda value: widget.set(round(value * maximum), False)
-            widget["command"] = lambda value: self.sync_value(channel, widget.selectedIndex / max(1, maximum), listener)
+            widget["command"] = lambda value: self.change_value(channel, widget.selectedIndex / max(1, maximum), listener)
             self.keyboard[index] = lambda step: widget.set((widget.selectedIndex + step) % len(item.options))
             activate = lambda: self.keyboard[index](1)
         elif item.kind == "progress":
@@ -113,10 +135,12 @@ class ScreenWidgets:
             widget = DirectButton(command=self.menu.activate, extraArgs=[index], **common, **text_args, **relief)
             if item.kind == "button":
                 activate = actions[item.action]
+                if activate is None:
+                    widget["state"] = DGG.DISABLED
             elif item.kind == "toggle":
                 listener = lambda value: widget.__setitem__("text", f"{item.text}  {'On' if value >= 0.5 else 'Off'}")
                 listener(initial)
-                activate = lambda: self.sync_value(channel, float(self.values[channel] < 0.5))
+                activate = lambda: self.change_value(channel, float(self.values[channel] < 0.5))
             else:
                 listener = lambda value: widget.__setitem__("text", f"{item.text}  {value.upper()}".strip())
                 listener(initial)
@@ -127,11 +151,44 @@ class ScreenWidgets:
 
     def add_focus(self, widget, item, action):
         index = len(self.menu.buttons)
-        widget.bind(DGG.ENTER, lambda _: self.menu.select(index))
+        if action is not None:
+            widget.bind(DGG.ENTER, lambda _: self.menu.select(index))
         self.menu.buttons.append(widget)
         self.menu.actions.append(action)
         self.menu.button_colors.append((item.fill, item.focus))
         return index
+
+    def add_rows(self, item, rows, common, width, height, size, text_font):
+        frame = DirectScrolledFrame(scrollBarWidth=min(0.05, width / 5), borderWidth=(0, 0), **common)
+        row_height = min(height, max(0.08, size * 3.0))
+        half = width / 2
+        right = half - min(0.05, width / 5)
+        overflow = max(0, row_height * len(rows) - height)
+        frame["canvasSize"] = (-half, right, -height / 2 - overflow, height / 2)
+        for row, (name, action) in enumerate(rows):
+            index = len(self.menu.buttons)
+            button = DirectButton(
+                parent=frame.getCanvas(), text=name, text_fg=item.ink, text_scale=size,
+                text_pos=((right - half) / 2, 0), text_wordwrap=(right + half) / size,
+                pos=(0, 0, height / 2 - (row + 0.5) * row_height),
+                frameSize=(-half, right, -row_height / 2, row_height / 2), frameColor=item.fill,
+                relief=DGG.FLAT, pressEffect=False, state=DGG.NORMAL if action else DGG.DISABLED,
+                clickSound=None, rolloverSound=None, command=self.menu.activate, extraArgs=[index], **text_font,
+            )
+            self.add_focus(button, item, action)
+            self.scrollbars[index] = frame.verticalScroll
+            self.row_focus[index] = (frame.verticalScroll, row * row_height, row_height, height, overflow)
+
+    def reveal(self, index):
+        row = self.row_focus.get(index)
+        if row is None or not row[4]:
+            return
+        bar, top, row_height, height, overflow = row
+        start = bar.getValue() * overflow
+        if top < start:
+            bar.setValue(top / overflow)
+        elif top + row_height > start + height:
+            bar.setValue((top + row_height - height) / overflow)
 
     def add_scroll(self, item, text, common, width, height, size, font_arg):
         frame = DirectScrolledFrame(scrollBarWidth=min(0.05, width / 5), borderWidth=(0, 0), **common)
@@ -160,8 +217,9 @@ class ScreenWidgets:
         widget["text"] = "Press a key or mouse button"
         def finish(key=None):
             self.clear_capture()
-            if key is not None:
-                self.sync_value(channel, key)
+            if key is not None and key != self.values[channel]:
+                self.change_value(channel, key)
+                return
             listener(self.values[channel])
         self.capture.accept("escape", finish)
         for key in BINDABLE_KEYS:
@@ -176,3 +234,4 @@ class ScreenWidgets:
         self.listeners.clear()
         self.keyboard.clear()
         self.scrollbars.clear()
+        self.row_focus.clear()

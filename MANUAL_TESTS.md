@@ -254,7 +254,9 @@ Approval (2026-12-01): "all test are passed, stage is approved, make git checkpo
 
 See the [Stage 21 manual guide](docs/stages/21-manual.md).
 
-- [ ] M21-01 — Authored settings, pause, loading and saves.
+- [x] M21-01 — Authored settings, pause, loading and saves. | Actual: pass | Evidence: user confirmed.
+
+Approval (2026-12-01): "marked the test as passed, and current stage approved, make git checkpoint."
 
 ## Stage 22 — Authored HUD and story screens
 

@@ -353,11 +353,17 @@
     {
       "id": 21,
       "name": "Authored settings, pause, loading and saves",
-      "status": "pending",
+      "status": "approved",
       "plan": "docs/stages/21.md",
       "manual_guide": "docs/stages/21-manual.md",
-      "automated": "not_run",
-      "approval": "pending",
+      "automated": "pass",
+      "automated_evidence": "Two focused Windows checks passed in 8.40 seconds, exit 0. Covered editor validation and export staging, native settings and rollback, loading, slot compatibility and retry.",
+      "review": "complete",
+      "manual": "pass",
+      "manual_passed": ["M21-01"],
+      "approval": "approved",
+      "approval_date": "2026-12-01",
+      "checkpoint_subject": "Complete Stage 21 authored game screens",
       "blockers": []
     },
     {

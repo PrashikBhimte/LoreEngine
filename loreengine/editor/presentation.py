@@ -3,10 +3,11 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QPlainTextEdit, QTabWidget,
-    QVBoxLayout, QWidget,
+    QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from loreengine.assets.presentation import Presentation, SCREENS
+from loreengine.assets.screen_routes import ROUTES
 
 from .screen_layout import ScreenLayoutEditor
 
@@ -75,12 +76,30 @@ class PresentationDialog(QDialog):
         self.autosave.addItem("Chapter entry", "chapter_entry")
         self.autosave.setCurrentIndex(self.autosave.findData(current.autosave))
         form.addRow("Autosave", self.autosave)
+        self.manual_slots = QSpinBox(minimum=1, maximum=12, value=current.manual_slot_count)
+        form.addRow("Numbered slots", self.manual_slots)
+        self.slot_labels = QPlainTextEdit("\n".join(current.manual_slot_labels))
+        self.slot_labels.setPlaceholderText("One optional label per slot. Leave a line blank for the default name.")
+        form.addRow("Slot labels", self.slot_labels)
         form = self.tab("Settings")
         self.settings_title = QLineEdit(current.settings_title)
         self.settings_title.setMaxLength(80)
         self.settings_text = QPlainTextEdit(current.settings_text)
         form.addRow("Title", self.settings_title)
         form.addRow("Text", self.settings_text)
+        route_page = QWidget()
+        route_form = QVBoxLayout(route_page)
+        self.route_selector = QComboBox()
+        self.route_stack = QStackedWidget()
+        self.route_editors = {}
+        self.saved_routes = dict(current.route_layouts)
+        for route, (title, _, _) in ROUTES.items():
+            self.route_selector.addItem(title, route)
+        route_form.addWidget(self.route_selector)
+        route_form.addWidget(self.route_stack)
+        self.tabs.addTab(route_page, "Game Screens")
+        self.route_selector.currentIndexChanged.connect(self.show_route)
+        self.show_route()
         self.error = QLabel()
         self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.error.setWordWrap(True)
@@ -95,6 +114,15 @@ class PresentationDialog(QDialog):
         self.tabs.addTab(page, title)
         return QFormLayout(page)
 
+    def show_route(self):
+        route = self.route_selector.currentData()
+        if route not in self.route_editors:
+            editor = ScreenLayoutEditor(route, self.project, self.saved_routes.get(route),
+                                        lambda: {"title": ROUTES[route][0]})
+            self.route_editors[route] = editor
+            self.route_stack.addWidget(editor)
+        self.route_stack.setCurrentWidget(self.route_editors[route])
+
     def apply(self):
         fields = {name: editor.toPlainText() for name, editor in self.details.items()}
         for screen, (title, copy, art) in self.choices.items():
@@ -103,8 +131,12 @@ class PresentationDialog(QDialog):
             fields[f"{screen}_art"] = art.currentData()
         try:
             fields.update({f"{screen}_layout": editor.value() for screen, editor in self.layouts.items()})
+            layouts = self.saved_routes | {route: editor.value() for route, editor in self.route_editors.items()}
             value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
                                  settings_title=self.settings_title.text(), settings_text=self.settings_text.toPlainText(),
+                                 route_layouts=tuple((route, layout) for route, layout in layouts.items() if layout),
+                                 manual_slot_count=self.manual_slots.value(),
+                                 manual_slot_labels=tuple(self.slot_labels.toPlainText().splitlines()),
                                  notices=tuple(line.strip() for line in self.notices.toPlainText().splitlines()
                                                if line.strip()), **fields)
             value.resources(self.project, decode_art=False)

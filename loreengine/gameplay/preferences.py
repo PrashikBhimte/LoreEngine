@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, replace
 import logging
+from time import monotonic
 
 from direct.showbase.DirectObject import DirectObject
 
@@ -45,17 +46,21 @@ class SettingsMenu:
         self.menus = menus
         self.prefs = prefs
         self.capture = DirectObject()
+        self.pending_play = None
+        self.pending_display = None
+        self.save_after = 0
         self.display = DisplaySettings(self, defaults)
 
-    def apply(self):
+    def apply(self, play=None):
         game = self.menus.game
-        play = self.prefs.play
+        play = play or self.pending_play or self.prefs.play
         for bus in ("master", "music", "effects"):
             game.runtime.set_audio_gain(bus, getattr(play, bus))
         if game.hud is not None:
             game.hud.configure_controls(play)
 
     def save(self, play, return_to):
+        self.flush()
         try:
             self.prefs.write(play)
             self.apply()
@@ -65,13 +70,86 @@ class SettingsMenu:
             return_to()
 
     def home(self, message=""):
+        self.flush()
         back = self.menus.pause if self.menus.game.session is not None else self.menus.main
         presentation = self.menus.presentation
         self.menus.show(presentation.settings_title or "Settings", message or presentation.settings_text, [
             ("Display", self.display.open), ("Audio", self.audio), ("Controls", self.controls),
             ("Reset audio and controls", self.reset),
             ("Back", back),
-        ], back=back)
+        ], back=back, route="settings", commands={"reset_settings": self.reset, "back": back},
+                        bindings=self.live_bindings() if self.menus.route("settings") else None)
+
+    def live_bindings(self):
+        play = self.pending_play or self.prefs.play
+        display = self.display
+        width, height, fullscreen = display.accepted
+        modes = display.available
+        index = modes.index((width, height)) if (width, height) in modes else 0
+        last = max(1, len(modes) - 1)
+        return {
+            **{f"settings.{field}": (getattr(play, field), lambda value, name=field: self.adjust(name, value), ())
+               for field in ("master", "music", "effects", "sensitivity")},
+            **{f"settings.key.{action}": (key, lambda value, name=action: self.adjust_key(name, value), ())
+               for action, key in play.bindings.items()},
+            "display.resolution": (index / last,
+                                   lambda value: self.preview_display((*modes[round(value * last)], fullscreen)),
+                                   tuple(f"{w} x {h}" for w, h in modes)),
+            "display.fullscreen": (float(fullscreen),
+                                   lambda value: self.preview_display((width, height, bool(value))), ()),
+        }
+
+    def preview_display(self, mode):
+        self.flush()
+        self.pending_display = mode
+
+    def start_display_preview(self, mode):
+        if self.display.valid(mode):
+            self.display.preview(mode)
+        else:
+            self.home("That display mode is unavailable.")
+
+    def adjust(self, field, value):
+        play = self.pending_play or self.prefs.play
+        if field == "sensitivity":
+            value = max(0.025, value)
+            self.menus.ui.widgets.sync_value("settings.sensitivity", value)
+        self.queue(replace(play, **{field: value}))
+
+    def adjust_key(self, action, key):
+        play = self.pending_play or self.prefs.play
+        try:
+            self.queue(replace(play, bindings=play.bindings | {action: key}))
+        except ValueError:
+            self.menus.ui.widgets.sync_value(f"settings.key.{action}", play.bindings[action])
+            self.menus.ui.widgets.sync_value("screen.message", f"{key.upper()} is already assigned.")
+
+    def queue(self, play):
+        self.pending_play = play
+        self.apply(play)
+        self.save_after = monotonic() + 0.25
+
+    def flush(self):
+        if self.pending_play is None:
+            return
+        play, self.pending_play = self.pending_play, None
+        try:
+            self.prefs.write(play)
+        except OSError as exc:
+            self.apply()
+            for channel, (value, _, _) in self.live_bindings().items():
+                self.menus.ui.widgets.sync_value(channel, value)
+            self.menus.ui.widgets.sync_value("screen.message", str(exc))
+            LOG.warning("Could not persist player settings: %s", exc)
+
+    def tick(self):
+        if self.pending_play is not None and monotonic() >= self.save_after:
+            self.flush()
+        if self.pending_display is not None:
+            mode, self.pending_display = self.pending_display, None
+            if self.menus.active_route == "settings":
+                self.start_display_preview(mode)
+        self.display.tick()
 
     def audio(self, message=""):
         actions = []

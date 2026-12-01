@@ -67,11 +67,11 @@ class NativeMenu:
         return not self.root.isHidden()
 
     def show(self, title, body, actions, *, art=None, over_scene=False, focus=0, layout=None, fonts=(), images=None,
-             preserve_values=False):
+             preserve_values=False, bindings=None, rows=()):
         self.clear_page()
         if not preserve_values:
             self.widgets.values.clear()
-        self.authored = (title, body, dict(actions), art, over_scene, layout, fonts, images or {}) if layout else None
+        self.authored = (title, body, dict(actions), art, over_scene, layout, fonts, images or {}, bindings, rows) if layout else None
         self.aspect = self.window.getXSize() / max(1, self.window.getYSize())
         self.page = DirectFrame(parent=self.panel, frameColor=(0, 0, 0, 0))
         if over_scene:
@@ -83,7 +83,8 @@ class NativeMenu:
         self.background["frameColor"] = layout.background if layout else BACKGROUND
         self.panel["frameColor"] = (0, 0, 0, 0) if layout else PANEL
         if layout:
-            self.widgets.build(layout, title, body, self.authored[2], fonts, images or {}, self.aspect)
+            self.widgets.build(layout, title, body, self.authored[2], fonts, images or {}, self.aspect,
+                               bindings=bindings, rows=rows)
         else:
             self.build_default(title, body, actions)
         self.root.show()
@@ -144,15 +145,16 @@ class NativeMenu:
             self.panel.setSx(aspect if layout and layout.responsive else min(1, aspect / 1.05))
             self.art.resize(window)
             if layout and abs(aspect - self.aspect) > 0.0001:
-                title, body, actions, art, over_scene, _, fonts, images = self.authored
+                title, body, actions, art, over_scene, _, fonts, images, bindings, rows = self.authored
                 self.show(title, body, actions.items(), art=art, over_scene=over_scene, focus=self.focus,
-                          layout=layout, fonts=fonts, images=images, preserve_values=True)
+                          layout=layout, fonts=fonts, images=images, preserve_values=True, bindings=bindings, rows=rows)
 
     def select(self, index):
         self.focus = index
         for button_index, button in enumerate(self.buttons):
             normal, focused = self.button_colors[button_index]
             button["frameColor"] = focused if button_index == index else normal
+        self.widgets.reveal(index)
 
     def move(self, step):
         if self.widgets.capturing:

@@ -8,10 +8,11 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGraphicsItem,
     QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel,
-    QInputDialog, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QInputDialog, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from loreengine.assets.screen_layout import ACTIONS, ANCHORS, WIDGETS, ScreenLayout, Widget, WidgetStyle
+from loreengine.assets.screen_routes import BINDINGS, INPUT_FIELDS, ROUTES, ROW_ROUTES, SETTINGS_FIELDS
 
 
 WIDTH, HEIGHT = 480, 300
@@ -22,10 +23,39 @@ def starter(screen):
         Widget(uuid4(), "title", "", 0.1, 0.06, 0.8, 0.1, 0.044),
         Widget(uuid4(), "body", "", 0.1, 0.19, 0.8, 0.1, 0.029),
     ]
-    actions = ("continue",) if screen == "opening" else tuple(list(ACTIONS)[1:])
+    if screen in ROUTES:
+        return route_starter(screen, widgets)
+    actions = ("continue",) if screen == "opening" else ("new_game", "load", "about", "credits", "licenses",
+                                                        "settings", "quit")
     widgets.extend(Widget(uuid4(), "button", ACTIONS[action], 0.25, 0.32 + index * 0.089,
                           0.5, 0.074, 0.028, action) for index, action in enumerate(actions))
     return ScreenLayout(widgets)
+
+
+def route_starter(screen, widgets):
+    _, actions, _ = ROUTES[screen]
+    if screen in ROW_ROUTES:
+        widgets.append(Widget(uuid4(), "action_list", "", 0.12, 0.31, 0.76, 0.50, 0.020))
+    if screen == "settings":
+        controls = [(field.title(), "slider", f"settings.{field}") for field in SETTINGS_FIELDS]
+        controls += [("Resolution", "dropdown", "display.resolution"), ("Fullscreen", "toggle", "display.fullscreen")]
+        controls += [(field.title(), "key_capture", f"settings.key.{field}") for field in INPUT_FIELDS]
+        for index, (label, kind, channel) in enumerate(controls):
+            widgets.append(Widget(uuid4(), kind, label, 0.07 + (index // 6) * 0.49, 0.32 + (index % 6) * 0.078,
+                                  0.37, 0.055, 0.018, channel=channel))
+    if screen in ("loading", "display_confirm"):
+        text, progress = (("loading.status", "loading.progress") if screen == "loading"
+                          else ("display.seconds", "display.time"))
+        widgets.extend((Widget(uuid4(), "label", "", 0.13, 0.38, 0.74, 0.08, 0.022, channel=text),
+                        Widget(uuid4(), "progress", "", 0.22, 0.55, 0.56, 0.07, 0.025, channel=progress)))
+    if screen == "pause":
+        widgets.extend(Widget(uuid4(), "button", ACTIONS[action], 0.26, 0.32 + index * 0.09,
+                              0.48, 0.07, 0.023, action) for index, action in enumerate(actions))
+    else:
+        step = 0.8 / len(actions)
+        widgets.extend(Widget(uuid4(), "button", ACTIONS[action], 0.1 + index * step, 0.86,
+                              step * 0.94, 0.07, 0.021, action) for index, action in enumerate(actions))
+    return ScreenLayout(widgets, responsive=True)
 
 
 def pick_color(parent, current):
@@ -108,9 +138,12 @@ class ScreenLayoutEditor(QWidget):
         self.status = QLabel()
         self.use = QPushButton("Create Editable Layout")
         self.use.clicked.connect(self.enable)
+        self.use_default = QPushButton("Use Default Layout")
+        self.use_default.clicked.connect(self.disable)
         layout = QVBoxLayout(self)
         layout.addWidget(self.status)
         layout.addWidget(self.use)
+        layout.addWidget(self.use_default)
         layout.addWidget(self.view, alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.font)
         self.responsive = QCheckBox("Use responsive canvas and anchors")
@@ -129,6 +162,8 @@ class ScreenLayoutEditor(QWidget):
         layout.addLayout(self.controls)
         self.kind = QComboBox()
         for kind in WIDGETS[2:]:
+            if kind == "action_list" and screen not in ROW_ROUTES:
+                continue
             self.kind.addItem(kind.replace("_", " ").title(), kind)
         self.controls.addWidget(self.kind)
         for label, callback in (("Add", lambda: self.add(self.kind.currentData())),
@@ -153,6 +188,7 @@ class ScreenLayoutEditor(QWidget):
     def refresh_mode(self):
         enabled = self.current is not None
         self.use.setVisible(not enabled)
+        self.use_default.setVisible(enabled)
         self.view.setVisible(enabled)
         self.font.setVisible(enabled)
         for widget in (self.responsive, self.aspect, self.style_button, self.font_button):
@@ -165,6 +201,20 @@ class ScreenLayoutEditor(QWidget):
     def enable(self):
         self.current = starter(self.screen)
         self.render(self.current.widgets)
+        self.refresh_mode()
+
+    def disable(self):
+        if QMessageBox.question(self, "Use Default Layout", "Discard this authored layout?",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        self.current = None
+        self.scene.clear()
+        self.items = []
+        self.styles.clear()
+        self.fallback_fonts = ()
+        self.background = starter(self.screen).background
+        self.font.setCurrentIndex(0)
         self.refresh_mode()
 
     def render(self, widgets, selected=None):
@@ -259,8 +309,9 @@ class ScreenLayoutEditor(QWidget):
         if kind == "image" and image is None:
             QMessageBox.information(self, "Image Widget", "Import a PNG or JPEG first.")
             return
+        default_action = ROUTES[self.screen][1][0] if self.screen in ROUTES else "continue"
         item = Widget(uuid4(), kind, kind.replace("_", " ").title(), 0.1, 0.1, 0.35, 0.12, 0.028,
-                      "continue" if kind == "button" else "", image=image if kind == "image" else None,
+                      default_action if kind == "button" else "", image=image if kind == "image" else None,
                       options=("First option", "Second option") if kind in ("dropdown", "list") else ())
         self.render([*items, item], item.id)
         self.edit()
@@ -303,8 +354,10 @@ class ScreenLayoutEditor(QWidget):
         form.addRow("Text", copy)
         action = QComboBox()
         if item.kind == "button":
-            for key, label in ACTIONS.items():
-                action.addItem(label, key)
+            keys = (ROUTES[self.screen][1] if self.screen in ROUTES
+                    else ("continue", "new_game", "load", "about", "credits", "licenses", "settings", "quit"))
+            for key in keys:
+                action.addItem(ACTIONS[key], key)
             action.setCurrentIndex(action.findData(item.action))
             form.addRow("Action", action)
         parent = QComboBox()
@@ -342,11 +395,18 @@ class ScreenLayoutEditor(QWidget):
             form.addRow("Texture asset", image)
         if item.kind == "container":
             form.addRow("Child layout", flow)
-        channel = QLineEdit(item.channel)
-        channel.setPlaceholderText("Optional shared screen value")
+        channel = QComboBox()
+        channel.setEditable(True)
+        channel.addItem("")
+        if self.screen in ROUTES and item.kind in ("label", "body"):
+            channel.addItem("screen.message")
+        for name, compatible in BINDINGS.get(self.screen, {}).items():
+            if item.kind in compatible:
+                channel.addItem(name)
+        channel.setCurrentText(item.channel)
         options = QPlainTextEdit("\n".join(item.options))
         options.setPlaceholderText("One option or row per line")
-        if item.kind in ("slider", "progress", "dropdown", "toggle", "key_capture"):
+        if item.kind in ("slider", "progress", "dropdown", "toggle", "key_capture", "label", "body"):
             form.addRow("Value channel", channel)
         if item.kind in ("dropdown", "list"):
             form.addRow("Options or rows", options)
@@ -385,7 +445,7 @@ class ScreenLayoutEditor(QWidget):
                 candidate = replace(item, text=copy.toPlainText(), action=action.currentData() or "",
                                     parent=parent.currentData(), anchor=anchor.currentText(), style=style.currentData(),
                                     flow=flow.currentText(), image=image.currentData() if item.kind == "image" else None,
-                                    channel=channel.text().strip(),
+                                    channel=channel.currentText().strip(),
                                     options=tuple(line.strip() for line in options.toPlainText().splitlines() if line.strip()),
                                     **{name: field.value() for name, field in fields.items()}, **colors)
                 updated = [*items]

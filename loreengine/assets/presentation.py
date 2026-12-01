@@ -7,6 +7,7 @@ from uuid import UUID
 from .formats import read_texture_image
 from .project import _atomic_json, read_json
 from .screen_layout import ScreenLayout, read_font
+from .screen_routes import ROUTES, validate_route
 
 
 PRESENTATION = "presentation.json"
@@ -35,6 +36,9 @@ class Presentation:
     autosave: str = "off"
     opening_layout: ScreenLayout | None = None
     menu_layout: ScreenLayout | None = None
+    route_layouts: tuple = ()
+    manual_slot_count: int = 3
+    manual_slot_labels: tuple = ()
 
     def __post_init__(self):
         if type(self.opening_enabled) is not bool:
@@ -48,6 +52,25 @@ class Presentation:
                 layout = value if isinstance(value, ScreenLayout) else ScreenLayout(**value)
                 layout.require_actions(screen)
                 object.__setattr__(self, field, layout)
+        if not isinstance(self.route_layouts, (tuple, list)):
+            raise ValueError("Invalid screen layouts.")
+        routes = {}
+        for key, value in self.route_layouts:
+            if key not in ROUTES or key in routes:
+                raise ValueError(f"Unknown or duplicate screen route: {key}")
+            layout = value if isinstance(value, ScreenLayout) else ScreenLayout(**value)
+            validate_route(key, layout)
+            routes[key] = layout
+        object.__setattr__(self, "route_layouts", tuple(routes.items()))
+        if type(self.manual_slot_count) is not int or not 1 <= self.manual_slot_count <= 12:
+            raise ValueError("Choose between 1 and 12 numbered save slots.")
+        labels = self.manual_slot_labels
+        if not isinstance(labels, (list, tuple)) or len(labels) > 12 or any(
+            not isinstance(label, str) or len(label) > 40 or any(ord(char) < 32 for char in label)
+            for label in labels
+        ):
+            raise ValueError("Enter up to 12 short slot names, one per line.")
+        object.__setattr__(self, "manual_slot_labels", tuple(labels))
         for screen in SCREENS:
             field = f"{screen}_art"
             value = getattr(self, field)
@@ -98,7 +121,7 @@ class Presentation:
     def resources(self, project, *, decode_art=True):
         images = {}
         decoded = {}
-        for layout in (self.opening_layout, self.menu_layout):
+        for layout in (self.opening_layout, self.menu_layout, *(layout for _, layout in self.route_layouts)):
             if layout is None:
                 continue
             for font in (layout.font, *layout.fallback_fonts):

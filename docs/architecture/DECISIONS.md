@@ -163,3 +163,7 @@ Fonts are imported project assets with the same provenance flow as textures. The
 ## Stage 20 — Responsive layout and native widgets
 
 The shared layout pass computes nested frames, container padding, row and column flow, and horizontal anchors. Named styles reuse text size and colors. Authors can opt into the full responsive canvas per screen. Ordered fallback fonts choose the first face covering a label. Widget state is screen-local, and channels share values between compatible controls. Aspect changes rebuild native widgets while retaining their values and focus. Scroll widgets clip authored text or repeated list rows. Stage 21 will supply live settings and save data to the same widgets.
+
+## Stage 21 — Authored game routes and live bindings
+
+Optional named layouts in `presentation.json` replace individual runtime screens. Each route declares its allowed actions, mandatory recovery controls, and typed channels. Save and notice screens consume real rows with callbacks into their existing services. Loading progress is reported from the scene builder, and confirmed display changes retain the native rollback timer. The initial bootstrap uses the built-in loading view while it reads the project UI. Settings apply live and coalesce preference writes. Numbered slot policy controls which slots can be written through the menu. Previously populated slots remain loadable after reducing the authored count.

@@ -13,6 +13,7 @@ from .story import GraphError, Story
 MANUAL_SLOTS = ("manual-1", "manual-2", "manual-3")
 LOAD_SLOTS = (*MANUAL_SLOTS, "autosave", "story", "checkpoint")
 SLOT_LABELS = dict(zip(LOAD_SLOTS, ("Slot 1", "Slot 2", "Slot 3", "Autosave", "Quick Save", "Checkpoint")))
+NUMBERED_SLOTS = tuple(f"manual-{number}" for number in range(1, 13))
 
 
 class IncompatibleSave(GraphError):
@@ -31,7 +32,7 @@ class StorySlot:
     @staticmethod
     def _slot_id(checkpoint, slot_id):
         name = slot_id if slot_id is not None else "checkpoint" if checkpoint else "story"
-        if name not in LOAD_SLOTS:
+        if name not in LOAD_SLOTS and name not in NUMBERED_SLOTS:
             raise ValueError(f"Unknown save slot: {name}")
         return name
 

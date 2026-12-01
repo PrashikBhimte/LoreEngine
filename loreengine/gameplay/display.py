@@ -1,5 +1,6 @@
 """Manage confirmed Panda3D display changes and rollback in the existing window."""
 
+from math import ceil
 from time import monotonic
 
 from panda3d.core import WindowProperties
@@ -67,6 +68,10 @@ class DisplaySettings:
                 self.request(self.fallback)
             else:
                 self.revert()
+        elif not self.initial and self.menu.menus.route("display_confirm"):
+            left = max(0, self.deadline - monotonic())
+            self.menu.menus.ui.widgets.sync_value("display.seconds", f"{ceil(left)} s")
+            self.menu.menus.ui.widgets.sync_value("display.time", left / 12)
 
     def open(self, message=""):
         width, height, fullscreen = self.accepted
@@ -92,12 +97,14 @@ class DisplaySettings:
         self.initial = False
         self.begin(mode)
         self.menu.menus.show("Keep this display mode?", "Reverts after 12 seconds.",
-                            [("Revert", self.revert), ("Keep", self.keep)], back=self.revert)
+                            [("Revert", self.revert), ("Keep", self.keep)], back=self.revert,
+                            route="display_confirm", commands={"revert": self.revert, "keep": self.keep},
+                            bindings={"display.seconds": ("12 s", None, ()), "display.time": (1, None, ())})
 
     def revert(self):
         self.pending = None
         self.request(self.accepted)
-        self.open("Restored the last accepted display mode.")
+        self.return_to_settings("Restored the last accepted display mode.")
 
     def keep(self):
         if self.pending is None or not self.matches():
@@ -108,7 +115,13 @@ class DisplaySettings:
         except OSError as exc:
             self.pending = None
             self.request(self.accepted)
-            self.open(str(exc))
+            self.return_to_settings(str(exc))
             return
         self.accepted, self.pending = self.pending, None
-        self.open()
+        self.return_to_settings()
+
+    def return_to_settings(self, message=""):
+        if self.menu.menus.route("settings"):
+            self.menu.home(message)
+        else:
+            self.open(message)
