@@ -1,38 +1,51 @@
-# Roadmap
+# LoreEngine roadmap
 
-- [x] Stage 00: Architecture and feasibility — see docs/stages/00.md
-- [x] Stage 01: Core runtime — see docs/stages/01.md
-- [x] Stage 02: Visual editor — see docs/stages/02.md
-- [x] Stage 03: Assets and projects — see docs/stages/03.md
-- [x] Stage 04: Python SDK — see docs/stages/04.md
-- [x] Stage 05: First-person gameplay — see docs/stages/05.md
-- [x] Stage 06: Narrative runtime — see docs/stages/06.md
-- [x] Stage 07: Local AI agent — see docs/stages/07.md
-- [x] Stage 08: Advanced authoring — see docs/stages/08.md
-- [x] Stage 09: Standalone export — see docs/stages/09.md
-- [x] Stage 10: Demo and release — see docs/stages/10.md
+`ROADMAP.md` is the development status source of truth. Statuses: **Pending**, **In progress**, **Awaiting manual approval**, **Blocked**, **Completed**. One approved feature or stage may be in progress at a time. Record concise test evidence here while a stage is active; detailed changes belong in Git and completed features in `CHANGELOG.md`.
 
-Stages 00–10 form **LoreEngine Version 1 (1.0.0)**, preserved on `v1` with its Windows editor packaging checkpoint. Stages 11–24 form **Version 2 (2.0.0)** on `main` and `v2`; `v3` starts at the Version 2 release checkpoint. No new feature stage is active. Each stage starts after explicit user authorization and stops for manual acceptance and approval.
+## Product direction
 
-- [x] Stage 11 — Editor appearance and preferences. [Manual guide](docs/stages/11-manual.md)
+Build an offline-capable, Python-scriptable, professional but lightweight 3D engine for realistic first-person narrative, horror, mystery, escape-room and cinematic games. Author scenes, lighting, story and UI visually; export standalone commercial games without the editor, AI or internet. Preserve V2 projects and public APIs. Favor modest integrated graphics and 16 GB RAM, but claim performance only after measurement. Windows is primary; Linux support requires testing. Steam is the first distribution target, Epic a possible later target subject to current rules. Multiplayer and open-world streaming are outside the current scope.
 
-## Version 2 planned stages
+## Current status and carryover
 
-- [x] Stage 12 — Project names, named Windows exports, and optional EXE icons. V2 request 1 and the approved icon addition. [Plan](docs/stages/12.md) · [Manual guide](docs/stages/12-manual.md)
-- [x] Stage 13 — Nested hierarchy and reusable asset packages. V2 requests 2, 8. [Plan](docs/stages/13.md) · [Manual guide](docs/stages/13-manual.md)
-- [x] Stage 14 — Project settings and music authoring. V2 requests 7, 9. [Plan](docs/stages/14.md) · [Manual guide](docs/stages/14-manual.md)
-- [x] Stage 15 — Authored scenes and single-window loading. V2 requests 4, 10. [Plan](docs/stages/15.md) · [Manual guide](docs/stages/15-manual.md)
-- [x] Stage 16 — Game menus, openings and save slots. V2 requests 3, 4, 6. [Plan](docs/stages/16.md) · [Manual guide](docs/stages/16-manual.md)
-- [x] Stage 17 — In-game display, audio and controls. V2 requests 3, 5, 6. [Plan](docs/stages/17.md) · [Manual guide](docs/stages/17-manual.md)
-- [x] Stage 18 — V2 demo and Windows release verification. User manual checks and publisher sign-off recorded; focused exported-menu check passed. [Plan](docs/stages/18.md) · [Manual guide](docs/stages/18-manual.md)
+- **Current task:** Stage 25 completed and approved. Stage 26 is next; no Stage 26 implementation has started. The V2 editor package follow-up is deferred at the user's request.
+- **V1 Stages 00–10:** Completed, version 1.0.0 on `v1`.
+- **V2 Stages 11–24:** Completed, version 2.0.0 on `main` and `v2`; `v3` starts at that checkpoint. Stage 18 demo manual checks and publisher sign-off were reported by the user. Historical approvals and evidence are preserved under `docs/archive/v1-v2/` and in Git.
+- **V2 editor package follow-up:** Manual checks M24-R1–R4 for the exact `build/LoreEngine-2.0.0-Windows-x64` package remain **unreported**. Its relocated/clean-machine run and exact payload redistribution review remain pending. See [preserved manual guide](docs/verification/v2-editor-package-manual.md). Do not infer that the game export sign-off covers this editor package.
+- Preserve existing automated tests, project/save compatibility, standalone export, dependency inventory and release obligations. Review `THIRD_PARTY.md` and `LICENSE_POLICY.md` for commercial release.
+- **Other production backlog:** Accessibility, input remapping, crash diagnostics, platform adapters and save compatibility remain product requirements. Prioritize them alongside later V3 stages or before release as evidence warrants. No Linux, broad performance or clean-machine claim is implied by the V2 Windows checks.
 
-## Editable game UI and project-owned gameplay
+## V3 planned stages
 
-- [x] Stage 19 — Authored opening and main menu. [Plan](docs/stages/19.md) · [Manual guide](docs/stages/19-manual.md)
-- [x] Stage 20 — Responsive layouts and reusable widgets. [Plan](docs/stages/20.md) · [Manual guide](docs/stages/20-manual.md)
-- [x] Stage 21 — Authored settings, pause, loading and saves. [Plan](docs/stages/21.md) · [Manual guide](docs/stages/21-manual.md)
-- [x] Stage 22 — Authored HUD and story screens. [Plan](docs/stages/22.md) · [Manual guide](docs/stages/22-manual.md)
-- [x] Stage 23 — Python UI SDK and project-owned gameplay. [Plan](docs/stages/23.md) · [Manual guide](docs/stages/23-manual.md)
-- [x] Stage 24 — Game UI migration and export parity. [Plan](docs/stages/24.md) · [Manual guide](docs/stages/24-manual.md)
+Stages 25–31 are planned and will be implemented one at a time after explicit authorization. The detailed design and measurable targets are decided during each stage. Status alone does not authorize implementation.
 
-If deadline is short, defer advanced authoring and optional features; prioritize complete runtime → editor → scripts → AI → standalone demo. Deadline not verified. Early packaging and Qt spikes are mandatory feasibility checks.
+| Stage | Status | Intended outcome and acceptance focus |
+| --- | --- | --- |
+| **25 — Performance baseline** | Completed | Representative first-person scene fixtures and repeatable CPU/GPU frame-time, memory, draw-call, load-time and editor responsiveness measurements. Established provisional low-end and discrete-GPU hardware targets and quality tiers. User approved the documented GPU/draw-call reporting limitation. |
+| **26 — Rendering foundation** | Pending | Physically based materials, texture maps and color spaces, tone mapping and exposure, with V2 material compatibility and editor/play/export visual parity. Verify reference materials across all three paths. |
+| **27 — Realistic interior lighting** | Pending | Measured shadow controls, reflection strategy, static lighting and restrained atmospheric effects. Verify a believable interior at each quality tier against Stage 25 targets. |
+| **28 — Production asset pipeline** | Pending | Import diagnostics for scale, materials and dependencies; appropriate LODs, texture profiles, collision proxies and asset budgets. Verify a complex GLB and measure size, memory and load time. |
+| **29 — Scene performance** | Pending | Target proven bottlenecks with visibility/culling, repeated-prop instancing and bounded background preparation. Verify dense rooms and scene transitions without editor stalls. |
+| **30 — Local asset creation assistant** | Pending | Prompt-to-reviewable prop package with geometry, realistic materials/textures, collision, LODs, provenance and author-approved import. Reuse the script agent's bounded proposal/review pattern. Evaluate a separately installed model if the current coding model is unsuitable; check capability, hardware, weight license, commercial terms and output quality before adoption. Never automatically execute model-generated Blender/Python code. Verify one useful, editable, efficiently packaged prop. |
+| **31 — First-person production tools** | Pending | Prioritize interaction, animation/camera, spatial audio, decals and scene debugging from a polished vertical slice. Verify authoring without engine-specific workarounds. |
+| **32 — V3 release candidate** | Pending | Deferred until the user decides V3 feature scope is complete. Run compatibility migration, quality preset, exported profiling, dependency/licensing, relocation and clean-machine gates then. Stage 32 does not close V3 after Stage 31 automatically; additional stages may be inserted first. |
+
+## Development gate
+
+For an authorized stage: inspect affected code; present a concise plan in chat; implement and test; report actual targeted and relevant integration results; give exact numbered manual checks in chat; stop for user feedback. After explicit approval, update this roadmap and `CHANGELOG.md` and create the authorized Git checkpoint. Full regression is required for major architectural or high-risk changes and release milestones. Do not mark manual checks passed without user confirmation.
+
+## Stage 25 verification snapshot — 2026-12-02
+
+`tools.stage25_baseline` measures the real runtime scene build, simulation and render path, and the Qt editor viewport path. It supplies a 25-entity room, a 225-entity dense prop room, and an optional saved-project load. JSON records resolution, warmup/sample counts, CPU model, GPU renderer/driver, RAM, process working set and scene graph counts. No engine module or public contract changed.
+
+On Windows 11, AMD Ryzen 3 3250U, Radeon Vega 3, approximately 14 GiB RAM, 1280×720, 15 warmup and 60 measured frames: room offscreen frame wall p95 **8.861 ms**; dense offscreen **19.007 ms**; dense window **17.182 ms**, simulation p95 **0.234 ms**, working set **138.2 MiB**. Dense Qt viewport at 800×600: render/readback p95 **36.398 ms**, request-to-frame p95 **72.975 ms**, Qt heartbeat lateness p95 **18.266 ms**. A generated V2 demo project opened in **58.007 ms** and its native scene built in **343.463 ms** in one run. Startup/build timings vary with caches and drivers; these are observations, not performance guarantees. The dense fixture uses simple repeated geometry and is not a realistic textured scene.
+
+The Stage 25 integration tests and affected runtime/editor suites exited 0 with **25 passed**; after final benchmark-report changes, the Stage 25 suite exited 0 with **2 passed**. GPU execution time and actual draw calls remain **unmeasured**, explicitly `null` in JSON. Panda3D PStats can capture GPU timing on supported drivers; geometry counts are not draw calls. A graphics profiler is still needed for actual draw-call counts. The separate V2 editor package checks remain pending.
+
+The user reported M25-02 **failed**: the 120-frame editor run timed out. The benchmark had watched the length of a 120-sample viewport deque, which stops increasing when it fills. It now watches the newest sample timestamp. A regression crossing the deque limit and the full 120-frame/30-warmup dense editor command both exited 0; the focused Stage 25 suite exited 0 with **3 passed**. The corrected run reported request-to-frame p95 **131.817 ms**, render/readback p95 **84.674 ms**, and Qt heartbeat lateness p95 **29.588 ms** on this host. These are local observations before the user's successful retest below.
+
+The user subsequently confirmed **M25-01 and M25-02 passed**. Their `build/stage25-manual-window.json` records 120 frames, dense-window frame p95 **14.429 ms** on Radeon Vega 3. Their `build/stage25-manual-editor.json` records 120 frames, request-to-frame p95 **62.268 ms**, render/readback p95 **26.426 ms**, and Qt heartbeat lateness p95 **13.451 ms**. Both reports correctly leave GPU time and actual draw calls `null`; those were not measured by the benchmark. The first PStats launch failed because PowerShell was in `C:\Users\prash` and the relative `.venv` path resolved there.
+
+The user then confirmed **M25-03 passed**: the separate PStats window opened and showed timing graphs. Their `build/stage25-manual-pstats.json` records `pstats_enabled=true` and 1,200 frames; GPU time and draw-call fields remain `null` because PStats is a separate viewer. No numeric GPU time or actual draw-call count was captured. The user explicitly approved Stage 25 with this documented limitation on 2026-12-02 and asked to continue under the V3 workflow. The V2 editor package checks remain deferred.
+
+Provisional V3 quality targets, to revise after representative textured scenes and a second hardware sample: **Low** — Vega 3-class integrated GPU, 1280×720, p95 frame wall at most 33.3 ms, process working set below 2 GiB; **High** — RTX 3060-class discrete GPU, 1920×1080, p95 at most 16.7 ms, process working set below 4 GiB. Editor goal: dense-scene request-to-frame p95 at most 50 ms and Qt heartbeat lateness p95 at most 16 ms. The current dense Qt sample misses both editor goals. These are engineering targets, not verified support claims; the discrete-GPU tier has not been tested.

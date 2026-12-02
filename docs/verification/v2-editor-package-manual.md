@@ -1,6 +1,6 @@
 # Version 2 editor package acceptance
 
-This is a release follow-up to the approved Stage 24, not a new feature stage. The package build and automated verification completed on 2026-12-02; the manual checks below have no reported outcome. Record actual manual outcomes only in `MANUAL_TESTS.md` after testing.
+This is a release follow-up to the approved Stage 24, not a new feature stage. The package build and automated verification completed on 2026-12-02; the manual checks below have no reported outcome. Report actual manual outcomes to the assistant for recording in `ROADMAP.md`. The original acceptance record remains in `docs/archive/v1-v2/MANUAL_TESTS.md`.
 
 ## Prerequisites and fixture
 

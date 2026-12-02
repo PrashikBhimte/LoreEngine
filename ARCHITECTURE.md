@@ -1,4 +1,29 @@
-# Proposed architecture (validate in Stage 00)
-Native foundation: Panda3D C++ via Python API, Bullet physics, GLSL, GLB/glTF (verify importer). Editor: PySide6, evaluate embedding on actual OS; Dear ImGui alternative if needed. Python public SDK independent of backend details. JSON versioned scenes with stable IDs and relative asset paths. Runtime owns loop, physics, rendering and lifecycle; editor uses commands and undo/redo, separate play state. Narrative deterministic, serializable graph and event system. AI provider abstraction Ollama/llama.cpp, small quantized coding model, structured commands preferred to arbitrary code. AI changes previewed, validated, approved and reversible; no unrestricted filesystem/shell. Packaging via Panda3D tooling, verify dynamic scripts and native binaries early. pytest for unit/integration tests; graphical checks manual where necessary.
+# Architecture and module map
 
-Suggested packages: loreengine/runtime, sdk, gameplay, narrative, editor, assets, intelligence, exporter; tests/unit, integration, fixtures; examples; docs/sdk. Keep runtime independent of Qt and LLM. Document interfaces, versions and alternatives in Stage 00. Production follow-up: PBR, shadows, profiling, quality settings, input remapping, accessibility, crash logs, platform adapters, save compatibility, clean-machine testing. No production performance guarantee until measured.
+LoreEngine is an offline-capable, Python-scriptable 3D engine for first-person narrative, horror, mystery, escape-room and cinematic games. It uses Panda3D's native renderer and Bullet physics, with a PySide6 editor. The public Python SDK must not expose backend details. The editor, AI provider and Qt are not part of standalone game exports.
+
+| Concern | Main modules | Boundary |
+| --- | --- | --- |
+| Native scene, rendering, physics, audio | `loreengine/runtime/backend.py`, `scene.py`, `components.py`, `audio.py` | Runtime owns native lifecycle and simulation; scene data is validated before instantiation. |
+| First-person game and scene transitions | `loreengine/gameplay/session.py`, `scenes.py`, `loading.py`, `story_mode.py` | Uses runtime and project data; keeps loading and teardown bounded. |
+| Public behavior API and approved source | `loreengine/sdk/api.py`, `source.py`, `loreengine/runtime/scripts.py` | Stable SDK contracts; Python scripts are trusted code and must be reviewed before execution. |
+| Editor and viewport | `loreengine/editor/window.py`, `document.py`, `viewport.py`, `projects.py` | Qt owns editor interaction, undo/redo and a separate play state; native work must not freeze the UI. |
+| Project, assets and authored UI | `loreengine/assets/project.py`, `codec.py`, `paths.py`, `formats.py`, `presentation.py`, `screen_layout.py` | Versioned JSON, stable UUIDs, project-relative contained paths, explicit migrations and provenance. |
+| Narrative and saves | `loreengine/narrative/story.py`, `storage.py`, `cinematic.py` | Deterministic graph/events and versioned, compatible save state. |
+| Local AI proposals | `loreengine/intelligence/ollama.py`, `proposal.py`, `loreengine/editor/assistant.py` | Optional local provider; bounded structured output, preview, validation and author approval. No unrestricted filesystem or shell authority. |
+| Standalone export | `loreengine/exporter/build.py`, `inventory.py`, `launch.py` | Stage only required runtime, approved scripts and assets; inventory payload, notices and credits. |
+| Tests and examples | `tests/unit`, `tests/integration`, `examples`, `tools` | Focused verification and runnable fixtures. |
+
+## Durable contracts and decisions
+
+- Scene coordinates are right-handed, Z up and +Y forward, with meters and XYZW quaternions. Scene and project formats are versioned; IDs remain stable. Validate duplicate IDs, missing references, parent cycles, non-finite transforms, and path escape before loading.
+- Preserve legacy projects, UI layouts, preferences and saves through explicit migrations. Preview and exported games should use the same runtime behavior and authored data.
+- The editor currently displays a Panda3D offscreen framebuffer through Qt image readback. V3 must measure frame time and responsiveness before changing that path. Play uses a separate runtime snapshot.
+- Authored screens and gameplay data are project-owned. Scene transitions keep one native game window and clean up outgoing scripts, audio, physics and nodes. Narrative state and player preferences persist separately under their versioned formats.
+- Reusable prefab packages carry stable dependency references, remapped instance IDs, file digests and provenance. Windows audio currently uses system XAudio2; platform-specific audio changes require an adapter and payload review.
+- The current model importer uses panda3d-gltf. The V2 material override is limited; V3 realistic materials and lighting require an explicit compatibility design, not silent reinterpretation of old assets.
+- The existing script agent uses local Ollama and `qwen2.5-coder:1.5b` for structured Python proposals. An asset agent may use a different locally installed model after capability, hardware, model-license and commercial-use review. Generated code is never automatically executed.
+- Windows x64 is the verified primary target. Linux and clean-machine behavior require platform-specific evidence. Performance claims require measurements on named hardware and scene fixtures.
+- Standalone exports exclude the editor and AI. Preserve asset provenance, approved source digests, payload inventory, SBOM, notices and credits. Exact redistribution obligations are tracked in `THIRD_PARTY.md` and `LICENSE_POLICY.md`.
+
+Historical design rationale and stage-specific decisions are preserved under `docs/archive/v1-v2/` and in Git. Read those records only when a change touches the relevant contract.
