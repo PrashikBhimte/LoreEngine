@@ -15,6 +15,7 @@ ACTIONS = {
 }
 ACTIONS.update({action: action.replace("_", " ").title() for _, actions, _ in ROUTES.values()
                 for action in actions if action not in ACTIONS})
+ACTIONS.update({f"script_{number}": f"Script Action {number}" for number in range(1, 5)})
 WIDGETS = ("title", "body", "label", "button", "container", "image", "slider", "dropdown", "toggle",
            "key_capture", "progress", "scroll", "list", "action_list")
 ANCHORS = ("proportional", "left", "center", "right", "stretch")

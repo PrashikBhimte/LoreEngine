@@ -1,6 +1,7 @@
 """Validated Windows startup defaults and game metadata."""
 
 from dataclasses import dataclass, field
+from math import isfinite
 import re
 from string import ascii_lowercase
 
@@ -44,6 +45,9 @@ class ProjectSettings:
     play: PlayDefaults = field(default_factory=PlayDefaults)
     max_width: int = 3840
     max_height: int = 2160
+    walk_speed: float = 3.7
+    interaction_range: float = 2.4
+    world_signs: bool = True
 
     def __post_init__(self):
         if isinstance(self.play, dict):
@@ -74,6 +78,12 @@ class ProjectSettings:
         if (type(self.max_width) is not int or not 640 <= self.max_width <= 3840
                 or type(self.max_height) is not int or not 480 <= self.max_height <= 2160):
             raise ValueError("Maximum resolution must fit within 640×480 through 3840×2160.")
+        if (type(self.walk_speed) not in (int, float) or not isfinite(self.walk_speed)
+                or not 0.5 <= self.walk_speed <= 12
+                or type(self.interaction_range) not in (int, float) or not isfinite(self.interaction_range)
+                or not 0.5 <= self.interaction_range <= 10
+                or type(self.world_signs) is not bool):
+            raise ValueError("Invalid movement, interaction range or world sign setting.")
 
     @property
     def resolution(self):

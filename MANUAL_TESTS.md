@@ -270,10 +270,14 @@ Approval (2026-12-02): "The test is passed, and stage is also approved. Make a g
 
 See the [Stage 23 manual guide](docs/stages/23-manual.md).
 
-- [ ] M23-01 — Python UI SDK and project-owned gameplay.
+- [x] M23-01 — Python UI SDK and project-owned gameplay. | Actual: pass | Evidence: user confirmed.
+
+Approval (2026-12-02): "Test passed, and the sage is approved, head to next stage, and implement it"
 
 ## Stage 24 — Game UI migration and export parity
 
 See the [Stage 24 manual guide](docs/stages/24-manual.md).
 
-- [ ] M24-01 — Game UI migration and export parity.
+- [x] M24-01 — Game UI migration and export parity. | Actual: pass | Evidence: user confirmed.
+
+Approval (2026-12-02): "test is passed, and the stage is approved, i checked you miss the git checkpoint after stage 23, let it be make sure now to commit for stage."

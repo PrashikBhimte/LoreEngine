@@ -32,6 +32,8 @@ class Presentation:
     licenses: str = ""
     settings_title: str = ""
     settings_text: str = ""
+    note_title: str = ""
+    note_text: str = ""
     notices: tuple[str, ...] = ()
     autosave: str = "off"
     opening_layout: ScreenLayout | None = None
@@ -91,8 +93,8 @@ class Presentation:
                     object.__setattr__(self, field, UUID(value))
                 except (ValueError, AttributeError, TypeError) as exc:
                     raise ValueError(f"{screen.capitalize()} artwork needs a texture asset ID.") from exc
-        titles = {f"{screen}_title" for screen in (*SCREENS, "settings")}
-        for field in (*sorted(titles), "opening_text", "menu_text", "loading_text", "settings_text",
+        titles = {f"{screen}_title" for screen in (*SCREENS, "settings", "note")}
+        for field in (*sorted(titles), "opening_text", "menu_text", "loading_text", "settings_text", "note_text",
                       "about", "credits", "licenses"):
             value = getattr(self, field)
             limit = 80 if field in titles else 160 if field == "loading_text" else 2000

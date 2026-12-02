@@ -1,5 +1,30 @@
 # Codex evidence log
 
+## Stage 24 approval and combined checkpoint — 2026-12-02
+
+The user confirmed M24-01 passed, approved Stage 24, and requested a Git checkpoint, pointing out that Stage 23 had no checkpoint. Both approved stages are included in one combined checkpoint. Existing focused automated evidence applies; tests were not rerun after approval. Stage 18 remains deferred at the user's earlier request.
+
+## Stage 24 manual handoff — 2026-12-02
+
+- Added **Create Missing Editable Screens** to migrate legacy presentation screens on demand, preserving authored layouts, copy and artwork. Added an editable Note screen and note copy; the native story window displays it in place of the fixed note panel when authored. Updated the file map with actual test names and Stage 24 ownership.
+- Focused Windows migration check exited 0 with **1 passed in 3.55 seconds** after the final validation assertions. It covered opt-in layouts, old save and preference survival, missing font and unreachable menu rejection, staged font/image provenance and the native Note overlay. The first focused attempt failed because the test wrote a generated PNG using an unsupported path type; corrected the fixture and passed.
+- Focused preview and relocated export check exited 0 with **1 passed in 39.43 seconds** after the Note change. It exercised the approved Script Screen action in preview, froze and relocated the named Windows EXE, checked the exact staged presentation and approved source digest in the inventory, then invoked the action in the EXE via native keyboard input. An earlier export run also passed in 46.38 seconds. The fixture commands were verified.
+- Reviewed the Stage 24 diff under REVIEW.md for migration compatibility, route reachability, resource paths, script digest approval, save and preference persistence, native teardown, packaging and dependency changes. No new dependency. Manual visual comparison, physical mouse interaction and user-specific save upgrade remain unverified. Stage 18 release sign-off remains deferred. [Stage 24 manual guide](docs/stages/24-manual.md)
+
+## Stage 23 approval and Stage 24 start — 2026-12-02
+
+The user confirmed M23-01 passed, approved Stage 23, and authorized Stage 24 implementation. Stage 23 approval is recorded without a Git checkpoint because no commit was requested. Stage 24 is active.
+
+## Stage 23 manual handoff — 2026-12-02
+
+- Added the public script UI API, authored Script Screen, custom UI button callbacks, saveable project scalar state, and project-owned world labels. Added editable walk speed, interaction range and legacy world sign setting. The old room's IDs and built-in interactions remain a compatibility adapter; the second project uses a reviewed script for its distinct door interaction. Added the concise [file map](docs/FILE_MAP.md) while tracing these paths.
+- Focused Windows command: `.\.venv\Scripts\python.exe -m pytest -q --tb=short --basetemp $check tests/integration/test_stage23.py tests/integration/test_stage22.py`, with a fresh `$check` under `build`. Exit 0, **2 passed in 3.88 seconds**. After tightening numeric settings validation, reran only `test_stage23.py`: exit 0, **1 passed in 2.19 seconds**. The new test covers editor persistence, rejection of unapproved source, native UI action, saved state, legacy state compatibility, project tuning, and world label cleanup. The fixture creation command exited 0. Earlier focused attempts exposed a test path type error and then passed after correction.
+- Reviewed the actual diff under REVIEW.md: script callbacks retain the approval digest gate and existing exception isolation; UI actions and labels are released with the session; saved custom state is bounded and optional for old saves; no new dependency was added. Visual placement, mouse interaction, reopening the project after a real Quick Save and exported gameplay remain unverified. [Stage 23 manual guide](docs/stages/23-manual.md)
+
+## Stage 23 plan and file map — 2026-12-02
+
+The user authorized Stage 23 and asked for a concise file map to reduce repeated repository searches. Added [the file map](docs/FILE_MAP.md) while tracing the SDK, script approval, gameplay, presentation, narrative saves and loading paths. Recorded the implementation plan and draft manual checks. Stage 23 implementation and testing remain in progress; no manual outcome or approval has changed.
+
 ## Stage 22 approval — 2026-12-02
 
 The user confirmed M22-01 passed, approved Stage 22, and authorized the Git checkpoint. The existing focused automated evidence applies. Stage 23 remains pending.

@@ -31,10 +31,18 @@ def starter(screen):
                        ("story.choices", 0.18, 0.48)),
             "ending": (("story.ending.title", 0.2, 0.19), ("story.ending.text", 0.15, 0.39),
                        ("story.notice", 0.15, 0.8)),
+            "script": (("ui.title", 0.2, 0.16), ("ui.body", 0.15, 0.33),
+                       ("ui.message", 0.15, 0.72)),
+            "note": (("note.title", 0.2, 0.18), ("note.body", 0.15, 0.35),
+                     ("note.controls", 0.25, 0.83)),
         }
         widgets = [Widget(uuid4(), "body" if channel in ("story.choices", "story.ending.text") else "label",
                           "", x, y, 0.7 if x < 0.3 else 0.06, 0.25 if channel in ("story.choices", "story.ending.text") else 0.06,
                           0.027, channel=channel) for channel, x, y in positions[screen]]
+        if screen == "script":
+            widgets.insert(0, Widget(uuid4(), "container", "", 0.08, 0.08, 0.84, 0.85, 0.025,
+                                     fill=(0.06, 0.1, 0.13, 0.95)))
+            widgets.append(Widget(uuid4(), "button", "Record signal", 0.35, 0.82, 0.3, 0.08, 0.025, "script_1"))
         return ScreenLayout(widgets, responsive=True, background=(0, 0, 0, 0))
     widgets = [
         Widget(uuid4(), "title", "", 0.1, 0.06, 0.8, 0.1, 0.044),
@@ -179,7 +187,8 @@ class ScreenLayoutEditor(QWidget):
         layout.addLayout(self.controls)
         self.kind = QComboBox()
         for kind in (("body", *WIDGETS[2:]) if screen in STORY_SCREENS else WIDGETS[2:]):
-            if screen in STORY_SCREENS and kind not in ("label", "container", "image", "scroll", "list"):
+            if screen in STORY_SCREENS and kind not in (("label", "button", "container", "image", "scroll", "list")
+                                                         if screen == "script" else ("label", "container", "image", "scroll", "list")):
                 continue
             if kind == "action_list" and screen not in ROW_ROUTES:
                 continue
@@ -328,7 +337,8 @@ class ScreenLayoutEditor(QWidget):
         if kind == "image" and image is None:
             QMessageBox.information(self, "Image Widget", "Import a PNG or JPEG first.")
             return
-        default_action = ROUTES[self.screen][1][0] if self.screen in ROUTES else "continue"
+        default_action = ROUTES[self.screen][1][0] if self.screen in ROUTES else (
+            "script_1" if self.screen == "script" else "continue")
         item = Widget(uuid4(), kind, kind.replace("_", " ").title(), 0.1, 0.1, 0.35, 0.12, 0.028,
                       default_action if kind == "button" else "", image=image if kind == "image" else None,
                       options=("First option", "Second option") if kind in ("dropdown", "list") else ())
@@ -373,7 +383,8 @@ class ScreenLayoutEditor(QWidget):
         form.addRow("Text", copy)
         action = QComboBox()
         if item.kind == "button":
-            keys = (ROUTES[self.screen][1] if self.screen in ROUTES
+            keys = (ROUTES[self.screen][1] if self.screen in ROUTES else
+                    tuple(f"script_{number}" for number in range(1, 5)) if self.screen == "script"
                     else ("continue", "new_game", "load", "about", "credits", "licenses", "settings", "quit"))
             for key in keys:
                 action.addItem(ACTIONS[key], key)

@@ -19,7 +19,10 @@ EYE_HEIGHT = 0.63
 
 class RoomSession:
     def __init__(self, runtime, cues=None, *, scene="room", saved=None, audio_project=None, scripted_door=False,
-                 room_layout=None, spawn=None, carried=None):
+                 room_layout=None, spawn=None, carried=None, settings=None):
+        settings = settings or getattr(getattr(runtime, "_project", None), "settings", None)
+        self.walk_speed = settings.walk_speed if settings is not None else 3.7
+        self.interaction_range = settings.interaction_range if settings is not None else RANGE
         self.runtime = runtime
         self.cues = cues or {}
         self.audio_project = audio_project
@@ -33,6 +36,10 @@ class RoomSession:
         self.room_light_on = True
         self.exit_reached = False
         self.events = []
+        self.custom_state = {}
+        self.ui_values = {}
+        self.ui_screen = False
+        self.ui_available = False
         self.message = ""
         self.message_time = 0.0
         self.yaw = 0.0
@@ -88,16 +95,19 @@ class RoomSession:
             self.restore(saved)
         elif carried:
             state = self.snapshot() | {flag: carried[flag] for flag in ("key", "door", "flashlight")}
-            self.restore(state | {"exit": carried["exit"] and not self.room_layout})
+            self.restore(state | {"exit": carried["exit"] and not self.room_layout,
+                                  "custom_state": carried.get("custom_state", {})})
 
     def snapshot(self):
         return {
             "scene": self.scene, "position": list(self.path.getPos()), "yaw": self.yaw, "pitch": self.pitch,
             "key": "brass" in self.inventory, "door": self.door_open, "exit": self.exit_reached,
             "room_light": self.room_light_on, "flashlight": self.flashlight_on,
+            "custom_state": dict(self.custom_state),
         }
 
     def restore(self, saved):
+        self.custom_state = dict(saved.get("custom_state", {}))
         self.look(saved["yaw"], saved["pitch"])
         if saved["key"]:
             self.inventory.add("brass")
@@ -135,7 +145,7 @@ class RoomSession:
     def target(self):
         origin = self.aim.getPos(self.runtime.scene_root)
         forward = self.aim.getQuat(self.runtime.scene_root).getForward()
-        ray = self.runtime.world.rayTestClosest(origin, origin + forward * RANGE, RAY_MASK)
+        ray = self.runtime.world.rayTestClosest(origin, origin + forward * self.interaction_range, RAY_MASK)
         return self.targets.get(ray.getNode()) if ray.hasHit() else None
 
     def notify(self, message):
@@ -219,7 +229,7 @@ class RoomSession:
         motion.normalize()
         heading = Quat()
         heading.setHpr((self.yaw, 0, 0))
-        self.player.setLinearMovement(heading.xform(motion) * 3.7, False)
+        self.player.setLinearMovement(heading.xform(motion) * self.walk_speed, False)
         self.runtime.advance(seconds)
         self.message_time = max(0, self.message_time - min(seconds, 0.1))
         if self.exit is not None and not self.exit_reached and self.player in self.exit.getOverlappingNodes():

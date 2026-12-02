@@ -323,6 +323,10 @@ class ProjectControls(QObject):
         fullscreen.setChecked(current.fullscreen)
         max_width = QSpinBox(minimum=640, maximum=3840, value=current.max_width)
         max_height = QSpinBox(minimum=480, maximum=2160, value=current.max_height)
+        walk_speed = QDoubleSpinBox(minimum=0.5, maximum=12, value=current.walk_speed, decimals=2)
+        interaction_range = QDoubleSpinBox(minimum=0.5, maximum=10, value=current.interaction_range, decimals=2)
+        world_signs = QCheckBox("Show legacy room signs")
+        world_signs.setChecked(current.world_signs)
         error = QLabel()
         error.setWordWrap(True)
         for label, control in (
@@ -331,6 +335,8 @@ class ProjectControls(QObject):
             ("Description", description), ("Windowed width", width), ("Windowed height", height),
             ("Display mode", fullscreen),
             ("Story maximum width", max_width), ("Story maximum height", max_height),
+            ("Player walk speed", walk_speed), ("Interaction range", interaction_range),
+            ("Legacy signs", world_signs),
         ):
             form.addRow(label, control)
         form.addRow(error)
@@ -341,7 +347,9 @@ class ProjectControls(QObject):
                 updated = ProjectSettings(version.text(), developer.text(), publisher.text(),
                                           description.toPlainText(), width.value(), height.value(),
                                           fullscreen.isChecked(), play=current.play,
-                                          max_width=max_width.value(), max_height=max_height.value())
+                                          max_width=max_width.value(), max_height=max_height.value(),
+                                          walk_speed=walk_speed.value(), interaction_range=interaction_range.value(),
+                                          world_signs=world_signs.isChecked())
                 name = project_name.text()
                 if creating:
                     apply_settings(name, updated)

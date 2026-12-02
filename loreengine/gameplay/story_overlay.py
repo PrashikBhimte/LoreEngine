@@ -1,13 +1,13 @@
 """Native read-only story overlay using the shared authored screen geometry."""
 
-from direct.gui.DirectGui import DirectFrame, OnscreenText
+from direct.gui.DirectGui import DirectButton, DirectFrame, OnscreenText
 from panda3d.core import TextNode, Texture
 
 from loreengine.assets.screen_layout import read_font
 
 
 class StoryOverlay:
-    def __init__(self, runtime, project, layout, images, parent):
+    def __init__(self, runtime, project, layout, images, parent, action=None):
         self.runtime, self.layout = runtime, layout
         self.root = parent.attachNewNode("authored story overlay")
         self.nodes = []
@@ -16,6 +16,7 @@ class StoryOverlay:
         fonts = [read_font(project.path(key, "font")) for key in (layout.font, *layout.fallback_fonts) if key]
         self.font = fonts[0] if fonts else None
         self.images = images
+        self.action = action
         self.resize()
 
     def resize(self):
@@ -47,6 +48,12 @@ class StoryOverlay:
             elif item.kind == "container":
                 node = DirectFrame(parent=self.root, pos=(x, 0, z), frameColor=item.fill,
                                    frameSize=(-width, width, -height, height), sortOrder=layer)
+            elif item.kind == "button":
+                node = DirectButton(parent=self.root, pos=(x, 0, z), text=item.text,
+                                    text_fg=item.ink, text_scale=2 * item.size,
+                                    frameColor=item.fill, frameSize=(-width, width, -height, height),
+                                    command=self.action, extraArgs=[item.action], sortOrder=layer,
+                                    clickSound=None, rolloverSound=None)
             else:
                 continue
             self.nodes.append(node)

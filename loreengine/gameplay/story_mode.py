@@ -2,6 +2,7 @@
 
 import json
 import logging
+from math import isfinite
 from time import monotonic
 
 from loreengine.narrative.story import GraphError
@@ -9,7 +10,7 @@ from loreengine.runtime.backend import FIXED_STEP
 
 from .scenes import SCENES
 from .story_overlay import StoryOverlay
-from .window import GameWindow
+from .window import GameWindow, NOTE_TEXT
 
 
 LOG = logging.getLogger(__name__)
@@ -22,6 +23,13 @@ def validate_room(story, room, *, authored=False):
     for flag in TOGGLES:
         if type(room.get(flag)) is not bool:
             raise GraphError(f"invalid saved room flag: {flag}")
+    custom = room.get("custom_state", {})
+    if not isinstance(custom, dict) or len(custom) > 64 or any(
+        not isinstance(key, str) or not key or len(key) > 80 or type(value) not in (bool, int, float, str)
+        or type(value) is float and not isfinite(value)
+        or isinstance(value, str) and len(value) > 500 for key, value in custom.items()
+    ):
+        raise GraphError("invalid saved custom state")
     if room["door"] and not room["key"] or room["exit"] and not room["door"]:
         raise GraphError("invalid saved key, door and exit sequence")
     position = room.get("position")
@@ -67,6 +75,7 @@ class StoryWindow(GameWindow):
         self.sequence_time = 0
         self.caption = ""
         self.story_overlays = {}
+        self.presentation = presentation
         self.choice_focus = 0
         super().__init__(game)
         self.chapter_label = self._text("", (0, 0.79), 0.045, "accent")
@@ -75,10 +84,12 @@ class StoryWindow(GameWindow):
         self.save_status = self._text("", (0, 0.57), 0.038)
         if presentation is not None and project is not None:
             for key, layout in presentation.story_layouts:
-                self.story_overlays[key] = StoryOverlay(self.runtime, project, layout, images or {}, self.root)
-            for key in ("choice", "ending"):
+                self.story_overlays[key] = StoryOverlay(self.runtime, project, layout, images or {}, self.root,
+                                                        self.script_action if key == "script" else None)
+            for key in ("choice", "ending", "script", "note"):
                 if key in self.story_overlays:
                     self.story_overlays[key].root.hide()
+            self.game.ui_available = "script" in self.story_overlays
         for number in range(1, 10):
             self.events.accept(str(number), self.choose, [number - 1])
         self.events.accept("f5", self.quick_save)
@@ -92,7 +103,8 @@ class StoryWindow(GameWindow):
         self.refresh()
 
     def blocked(self):
-        return super().blocked() or self.track is not None or self.story.node["kind"] in {"choice", "ending"}
+        return (super().blocked() or self.game.ui_screen or self.track is not None
+                or self.story.node["kind"] in {"choice", "ending"})
 
     def _press(self, key):
         if key == "s" and self.menus is None and self._foreground and self.game.paused and not self.game.note_open:
@@ -178,7 +190,9 @@ class StoryWindow(GameWindow):
                 self.notice = "Autosaved. Could not write checkpoint."
 
     def _escape(self):
-        if self.menus is None or self.game.note_open:
+        if self.game.ui_screen:
+            self.game.ui_screen = False
+        elif self.menus is None or self.game.note_open:
             super()._escape()
         else:
             self.menus.pause_back()
@@ -201,6 +215,10 @@ class StoryWindow(GameWindow):
         self._publish()
 
     def choose(self, index):
+        if self.game.ui_screen:
+            if 0 <= index < 4:
+                self.script_action(f"script_{index + 1}")
+            return
         if self.track is not None or self.game.paused or self.game.note_open or self.pending is not None:
             return
         choices = self.story.choices()
@@ -221,6 +239,11 @@ class StoryWindow(GameWindow):
     def activate_choice(self):
         if self.story.node["kind"] == "choice":
             self.choose(self.choice_focus)
+
+    def script_action(self, action):
+        session = self.runtime._scripts
+        if session is not None:
+            session.invoke_ui(action)
 
     def quick_save(self):
         if self.menus is None or not self.game.paused:
@@ -318,15 +341,21 @@ class StoryWindow(GameWindow):
             "story.binding.flashlight": self.binding_label("flashlight"),
             "story.ending.title": story.node.get("title", "") if kind == "ending" else "",
             "story.ending.text": story.node.get("subtitle", "") if kind == "ending" else "",
+            "note.title": (self.presentation.note_title or "Maintenance note") if self.presentation else "Maintenance note",
+            "note.body": (self.presentation.note_text or NOTE_TEXT) if self.presentation else NOTE_TEXT,
+            "note.controls": "Esc Close",
         }
+        values.update(self.game.ui_values)
         if kind == "choice":
             values["story.subtitle"] = story.node.get("subtitle", "Choose a response.")
             values["story.choices"] = "\n".join(
                 f"{'>' if index == self.choice_focus else ' '} {index + 1}  {label}"
                 for index, (_, label) in enumerate(story.choices()))
         for key, overlay in self.story_overlays.items():
-            visible = not modal and (key == "hud" and kind not in ("choice", "ending")
-                                     or key == kind and kind in ("choice", "ending"))
+            visible = key == "note" and self.game.note_open or not modal and (
+                                     key == "script" and self.game.ui_screen or
+                                     key == "hud" and kind not in ("choice", "ending") and not self.game.ui_screen or
+                                     key == kind and kind in ("choice", "ending") and not self.game.ui_screen)
             if visible:
                 overlay.root.show()
                 overlay.update(values)
@@ -337,6 +366,18 @@ class StoryWindow(GameWindow):
                            self.chapter_label, self.objective_label, self.subtitle, self.save_status):
                 widget.hide()
         if kind in self.story_overlays and kind in ("choice", "ending") and not modal:
+            for widget in (self.inventory, self.prompt, self.message, self.help,
+                           self.chapter_label, self.objective_label, self.subtitle, self.save_status):
+                widget.hide()
+        if self.game.ui_screen and "script" in self.story_overlays:
+            self.modal.hide()
+            self.crosshair.hide()
+            for widget in (self.inventory, self.prompt, self.message, self.help,
+                           self.chapter_label, self.objective_label, self.subtitle, self.save_status):
+                widget.hide()
+        if self.game.note_open and "note" in self.story_overlays:
+            self.modal.hide()
+            self.crosshair.hide()
             for widget in (self.inventory, self.prompt, self.message, self.help,
                            self.chapter_label, self.objective_label, self.subtitle, self.save_status):
                 widget.hide()

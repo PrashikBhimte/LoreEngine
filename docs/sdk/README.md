@@ -51,3 +51,12 @@ The [music example](../../examples/music.py) accepts the UUID in its Inspector `
 ## First-person room interactions
 
 In the first-person room fixture, `on_interact(self, context)` runs when the player presses E on the attached exit door. Use `context.has_item("brass")` to check the key, `context.open_door()` to clear the passage, and `context.notify(message)` to show an interaction message. The callback owns the condition for opening the scripted door. Test the before-key and after-key cases in first-person room play.
+
+## Authored script screen and saved state
+
+Create **Game Presentation → Story Screens → Script Screen**. Its `ui.title`, `ui.body` and `ui.message` text channels are controlled by approved Python. Up to four buttons may call `script_1` through `script_4`. Register callbacks with `context.ui_on(action, callback)`. Use `context.ui_set(channel, text)`, `context.ui_get(channel)`, `context.ui_show(visible=True)` and `context.ui_visible()` to control the screen. `ui_show` requires an authored Script Screen. Esc closes it. Button callbacks run through the same reviewed script session and exception handling as other behavior callbacks.
+
+`context.state(key, default=None)` and `context.set_state(key, value)` store up to 64 short named scalar values in the existing story save. Existing saves without custom state load as an empty dictionary. Values may be bool, int, finite float or text up to 500 characters. This state survives scene transitions. See [Signal terminal](../../examples/scripts/signal_terminal.py) for an interaction using both the screen and saved state.
+
+Project Settings now contains walk speed, interaction range and a switch for legacy world signs. Older projects keep the previous values. The fixed IDs for the original room remain a compatibility adapter; project behavior should use `context.entity`, `context.find(name)` or stable authored IDs for its own entities.
+For authored world text, `context.world_label(text, (x, y, z), scale)` attaches a label to the scene for this script session. The runtime removes it when the behavior or scene closes. The Signal terminal example uses this while legacy world signs are off.

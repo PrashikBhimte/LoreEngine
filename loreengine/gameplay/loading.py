@@ -299,7 +299,8 @@ class LoadingGame:
             spawn = tuple(runtime.view_camera.getPos(runtime.scene_root))
             heading, pitch, _ = runtime.view_camera.getHpr(runtime.scene_root)
             if data.room_layout:
-                add_signs(runtime.scene_root)
+                if data.project is None or data.project.settings.world_signs:
+                    add_signs(runtime.scene_root)
                 if not any(spawn):
                     spawn = SPAWN
             scene_key = data.story.scene if data.story else "room"
@@ -307,7 +308,10 @@ class LoadingGame:
             self.session = RoomSession(runtime, data.cues, scene=scene_key, audio_project=data.audio,
                                        scripted_door=scripted, room_layout=data.room_layout, spawn=spawn,
                                        saved=None if data.checkpoint else data.saved,
-                                       carried=data.saved if data.checkpoint else None)
+                                       carried=data.saved if data.checkpoint else None,
+                                       settings=data.project.settings if data.project is not None else None)
+            self.session.ui_available = bool(self.menus is not None and
+                                             "script" in dict(self.menus.presentation.story_layouts))
             if data.saved is None or data.checkpoint:
                 self.session.look(heading, pitch)
         if data.sources:

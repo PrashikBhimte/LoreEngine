@@ -173,6 +173,75 @@ class Context:
         if game is not None:
             game.notify(str(message)[:180])
 
+    def state(self, key: str, default=None):
+        """Read a project-owned scalar restored from the story save."""
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("saved state requires first-person play")
+        return game.custom_state.get(key, default)
+
+    def set_state(self, key: str, value):
+        if not isinstance(key, str) or not key or len(key) > 80 or type(value) not in (bool, int, float, str):
+            raise ValueError("state needs a short name and scalar value")
+        if type(value) is float and not isfinite(value):
+            raise ValueError("state numbers must be finite")
+        if isinstance(value, str) and len(value) > 500:
+            raise ValueError("state text is too long")
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("saved state requires first-person play")
+        if key not in game.custom_state and len(game.custom_state) >= 64:
+            raise ValueError("too many saved state entries")
+        game.custom_state[key] = value
+
+    def ui_set(self, channel: str, text: str):
+        """Set a read-only `ui.*` channel on the authored Script Screen."""
+        if channel not in ("ui.title", "ui.body", "ui.message") or not isinstance(text, str) or len(text) > 2000:
+            raise ValueError("invalid UI channel or text")
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("UI requires first-person play")
+        game.ui_values[channel] = text
+
+    def ui_get(self, channel: str) -> str:
+        if channel not in ("ui.title", "ui.body", "ui.message"):
+            raise ValueError("invalid UI channel")
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("UI requires first-person play")
+        return game.ui_values.get(channel, "")
+
+    def ui_visible(self) -> bool:
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("UI requires first-person play")
+        return game.ui_screen
+
+    def ui_show(self, visible: bool = True):
+        if type(visible) is not bool:
+            raise TypeError("visible must be a boolean")
+        game = getattr(self._runtime, "gameplay", None)
+        if game is None:
+            raise RuntimeError("UI requires first-person play")
+        if not game.ui_available:
+            raise RuntimeError("Create an authored Script Screen before showing it")
+        game.ui_screen = visible
+
+    def ui_on(self, action: str, callback):
+        """Register a custom screen button callback for this script session."""
+        if action not in ("script_1", "script_2", "script_3", "script_4") or not callable(callback):
+            raise ValueError("invalid UI action")
+        self._session.register_ui(self._owner, action, callback)
+
+    def world_label(self, text: str, position: tuple[float, float, float], scale: float = 0.15):
+        """Add a project-owned world label for this script session."""
+        if (not isinstance(text, str) or not text or len(text) > 80
+                or not isinstance(position, (tuple, list)) or len(position) != 3
+                or any(type(part) not in (int, float) or not isfinite(part) for part in position)
+                or type(scale) not in (int, float) or not isfinite(scale) or not 0.01 <= scale <= 1):
+            raise ValueError("invalid world label")
+        return self._session.world_label(self._owner, text, position, scale)
+
     def emit(self, name: str, payload=None):
         self._session.emit(name, payload)
 

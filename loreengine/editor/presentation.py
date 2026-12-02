@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QPlainTextEdit, QTabWidget,
-    QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+    QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from loreengine.assets.presentation import Presentation, SCREENS
@@ -21,6 +21,10 @@ class PresentationDialog(QDialog):
         self.project = project
         self.value = current
         layout = QVBoxLayout(self)
+        self.migrate_button = QPushButton("Create Missing Editable Screens")
+        self.migrate_button.setToolTip("Create editable layouts for legacy screens while keeping their saved text and artwork.")
+        self.migrate_button.clicked.connect(self.migrate_layouts)
+        layout.addWidget(self.migrate_button)
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
         self.choices = {}
@@ -88,6 +92,13 @@ class PresentationDialog(QDialog):
         self.settings_text = QPlainTextEdit(current.settings_text)
         form.addRow("Title", self.settings_title)
         form.addRow("Text", self.settings_text)
+        form = self.tab("Note")
+        self.note_title = QLineEdit(current.note_title)
+        self.note_title.setMaxLength(80)
+        self.note_text = QPlainTextEdit(current.note_text)
+        self.note_text.setPlaceholderText("Leave blank for the original maintenance note")
+        form.addRow("Title", self.note_title)
+        form.addRow("Text", self.note_text)
         route_page = QWidget()
         route_form = QVBoxLayout(route_page)
         self.route_selector = QComboBox()
@@ -145,6 +156,27 @@ class PresentationDialog(QDialog):
             self.story_stack.addWidget(editor)
         self.story_stack.setCurrentWidget(self.story_editors[screen])
 
+    def migrate_layouts(self):
+        """Opt in to authored templates; keep existing authored layouts and legacy copy."""
+        for editor in self.layouts.values():
+            if editor.value() is None:
+                editor.enable()
+        route_index = self.route_selector.currentIndex()
+        for route in ROUTES:
+            self.route_selector.setCurrentIndex(self.route_selector.findData(route))
+            editor = self.route_editors[route]
+            if editor.value() is None:
+                editor.enable()
+        self.route_selector.setCurrentIndex(route_index)
+        story_index = self.story_selector.currentIndex()
+        for screen in STORY_SCREENS:
+            self.story_selector.setCurrentIndex(self.story_selector.findData(screen))
+            editor = self.story_editors[screen]
+            if editor.value() is None:
+                editor.enable()
+        self.story_selector.setCurrentIndex(story_index)
+        self.error.setText("Editable layouts created. Review the screens, then choose OK to save them.")
+
     def apply(self):
         fields = {name: editor.toPlainText() for name, editor in self.details.items()}
         for screen, (title, copy, art) in self.choices.items():
@@ -157,6 +189,7 @@ class PresentationDialog(QDialog):
             story_layouts = self.saved_story | {key: editor.value() for key, editor in self.story_editors.items()}
             value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
                                  settings_title=self.settings_title.text(), settings_text=self.settings_text.toPlainText(),
+                                 note_title=self.note_title.text(), note_text=self.note_text.toPlainText(),
                                  route_layouts=tuple((route, layout) for route, layout in layouts.items() if layout),
                                  story_layouts=tuple((key, layout) for key, layout in story_layouts.items() if layout),
                                  manual_slot_count=self.manual_slots.value(),

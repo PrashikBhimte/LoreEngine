@@ -7,6 +7,7 @@ import sys
 import traceback
 from types import ModuleType
 from uuid import uuid4
+from panda3d.core import TextNode
 
 from loreengine.sdk import Behaviour, Contact, Context
 from loreengine.sdk.api import Exposed
@@ -35,6 +36,8 @@ class ScriptSession:
         self._time = 0.0
         self._closed = False
         self._failed_sources = set()
+        self._ui_actions = {}
+        self._world_labels = []
 
     def require_open(self):
         if self._closed:
@@ -104,6 +107,12 @@ class ScriptSession:
         for table in (self._listeners, self._timers):
             for key in [key for key, data in table.items() if data[0] == owner]:
                 table.pop(key, None)
+        for key in [key for key, data in self._ui_actions.items() if data[0] == owner]:
+            self._ui_actions.pop(key, None)
+        for key, node in tuple(self._world_labels):
+            if key == owner:
+                node.removeNode()
+                self._world_labels.remove((key, node))
 
     def emit(self, name, payload):
         self.require_open()
@@ -150,6 +159,28 @@ class ScriptSession:
         if entry is not None and entry.enabled:
             self._call(owner, "on_interact", entry.script.on_interact, entry.context)
 
+    def register_ui(self, owner, action, callback):
+        self.require_open()
+        self._ui_actions[action] = owner, callback
+
+    def invoke_ui(self, action):
+        entry = self._ui_actions.get(action)
+        if entry is not None:
+            owner, callback = entry
+            self._call(owner, f"UI action {action}", callback)
+
+    def world_label(self, owner, text, position, scale):
+        self.require_open()
+        label = TextNode("script world label")
+        label.setText(text)
+        label.setAlign(TextNode.ACenter)
+        label.setTextColor(0.97, 0.78, 0.43, 1)
+        node = self.runtime.scene_root.attachNewNode(label)
+        node.setPos(*position)
+        node.setScale(scale)
+        self._world_labels.append((owner, node))
+        return node
+
     def close(self):
         if self._closed:
             return
@@ -159,6 +190,10 @@ class ScriptSession:
         self._listeners.clear()
         self._timers.clear()
         self._events.clear()
+        self._ui_actions.clear()
+        for _, node in self._world_labels:
+            node.removeNode()
+        self._world_labels.clear()
         self.instances.clear()
         for module in self._modules.values():
             sys.modules.pop(module.__name__, None)
