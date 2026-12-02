@@ -28,6 +28,7 @@ from panda3d.core import (
 from .audio import AudioMixer
 from .components import (
     AmbientLight, Atmosphere, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+    ReflectionProbe,
     TriggerBox,
 )
 from .geometry import box_geometry
@@ -88,6 +89,7 @@ class Runtime:
         self.simulation_ticks = 0
         self._frame_driver = None
         self._pbr = None
+        self._shadow_quality = "off"
         self._camera_controls = camera_controls
         self.input = InputState(CAMERA_KEYS)
         self.world = BulletWorld()
@@ -144,14 +146,19 @@ class Runtime:
         if project is not None:
             self.configure_rendering(project.settings)
         atmosphere = None
+        reflection = None
         for entity in scene.entities():
             self._instantiate(entity, scene)
             if atmosphere is None:
                 atmosphere = next((item for item in scene.components(entity.id) if isinstance(item, Atmosphere)), None)
+            if reflection is None:
+                reflection = next((item for item in scene.components(entity.id) if isinstance(item, ReflectionProbe)), None)
             yield
         self._light_scale = atmosphere.light_scale if atmosphere is not None else 1
         if atmosphere is not None:
             self._apply_atmosphere(atmosphere)
+        if reflection is not None and self._pbr is not None:
+            self._apply_reflection_probe(reflection)
         if self.window is not None and self._camera is None:
             raise ValueError("a graphical scene needs a Camera component")
         LOG.info("Started runtime scene with %d entities and %d rigid bodies", len(self._nodes), len(self._bodies))
@@ -184,9 +191,13 @@ class Runtime:
         self._camera = None
         self._project = None
         self._accumulator = 0.0
+        if self._pbr is not None:
+            self._pbr.enable_fog = False
+            self._pbr.env_map = None
 
     def configure_rendering(self, settings):
         """Enable the opt-in PBR path before constructing an authored scene."""
+        self._shadow_quality = settings.shadow_quality if settings.render_pipeline == "pbr" else "off"
         if settings.render_pipeline == "legacy":
             if self._pbr is not None:
                 raise ValueError("a running PBR game cannot switch to legacy rendering")
@@ -199,10 +210,11 @@ class Runtime:
             self._pbr = Pipeline(render_node=self._base.render, window=self.window,
                                  camera_node=self.view_camera, taskmgr=self._base.taskMgr,
                                  msaa_samples=0, use_normal_maps=True, use_occlusion_maps=True,
-                                 enable_shadows=False, exposure=settings.exposure)
+                                 enable_shadows=self._shadow_quality != "off", exposure=settings.exposure)
             LOG.info("Enabled PBR rendering at %+g exposure stops", settings.exposure)
         else:
             self._pbr.exposure = settings.exposure
+            self._pbr.enable_shadows = self._shadow_quality != "off"
 
     def _instantiate(self, entity, scene):
         transform = scene.component(entity.id, Transform)
@@ -244,6 +256,11 @@ class Runtime:
             elif type(component) in LIGHTS:
                 light = LIGHTS[type(component)](entity.name)
                 light.setColor(component.color)
+                if isinstance(component, DirectionalLight) and self._shadow_quality != "off":
+                    size = 512 if self._shadow_quality == "low" else 1024
+                    light.setShadowCaster(True, size, size)
+                    light.getLens().setFilmSize(24 if self._shadow_quality == "low" else 32)
+                    light.getLens().setNearFar(1, 80)
                 path = node.attachNewNode(light)
                 self._root.setLight(path)
                 self._entity_lights.setdefault(entity.id, []).append(light)
@@ -317,6 +334,8 @@ class Runtime:
         self._frame_driver = callback
 
     def _apply_atmosphere(self, settings):
+        if self._pbr is not None:
+            self._pbr.enable_fog = settings.density > 0
         fog = Fog("scene atmosphere")
         fog.setColor(*settings.color)
         fog.setExpDensity(settings.density)
@@ -328,6 +347,16 @@ class Runtime:
                 rgba = light.getColor()
                 light.setColor((rgba.x * settings.light_scale, rgba.y * settings.light_scale,
                                 rgba.z * settings.light_scale, rgba.w))
+
+    def _apply_reflection_probe(self, probe):
+        from simplepbr.envmap import EnvMap
+
+        cubemap = Texture("static room reflection")
+        cubemap.setupCubeMap(2, Texture.T_unsigned_byte, Texture.F_rgb)
+        pixel = bytes(round(255 * channel * probe.strength) for channel in reversed(probe.color))
+        cubemap.setRamImage(pixel * 24)
+        self._pbr.env_map = EnvMap(cubemap, prefiltered_size=16, prefiltered_samples=4,
+                                   blocking_prepare=True)
 
     def request_stop(self):
         self._base.taskMgr.stop()
@@ -514,6 +543,8 @@ class Runtime:
             self._accumulator -= FIXED_STEP
         if self._camera_controls and self._camera is not None:
             self._move_camera(elapsed)
+        if self._pbr is not None:
+            self._base.render.setShaderInput("camera_world_position", self.view_camera.getPos(self._base.render))
 
     def _move_camera(self, elapsed: float):
         camera = self._camera

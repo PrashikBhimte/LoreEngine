@@ -63,6 +63,20 @@ class PointLight(AmbientLight):
 
 
 @dataclass(frozen=True, slots=True)
+class ReflectionProbe:
+    """Uniform static room reflection for the low-cost PBR path."""
+
+    color: tuple[float, float, float]
+    strength: float = 1.0
+
+    def __post_init__(self):
+        color = _finite_vector(self.color, 3, "reflection color")
+        if any(not 0 <= channel <= 1 for channel in color) or not isfinite(self.strength) or not 0 <= self.strength <= 1:
+            raise ValueError("invalid reflection probe")
+        object.__setattr__(self, "color", color)
+
+
+@dataclass(frozen=True, slots=True)
 class ModelAsset:
     asset_id: UUID
 

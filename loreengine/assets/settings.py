@@ -50,6 +50,7 @@ class ProjectSettings:
     world_signs: bool = True
     render_pipeline: str = "legacy"
     exposure: float = 0.0
+    shadow_quality: str = "off"
 
     def __post_init__(self):
         if isinstance(self.play, dict):
@@ -90,6 +91,8 @@ class ProjectSettings:
             raise ValueError("Rendering mode must be Legacy or PBR.")
         if type(self.exposure) not in (int, float) or not isfinite(self.exposure) or not -4 <= self.exposure <= 4:
             raise ValueError("Exposure must be between -4 and +4 stops.")
+        if self.shadow_quality not in ("off", "low", "high"):
+            raise ValueError("Shadow quality must be Off, Low or High.")
 
     @property
     def resolution(self):

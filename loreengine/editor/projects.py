@@ -333,6 +333,10 @@ class ProjectControls(QObject):
         render_pipeline.setCurrentIndex(render_pipeline.findData(current.render_pipeline))
         exposure = QDoubleSpinBox(minimum=-4, maximum=4, value=current.exposure, decimals=2)
         exposure.setSuffix(" stops")
+        shadow_quality = QComboBox()
+        for label, value in (("Off", "off"), ("Low (512 px)", "low"), ("High (1024 px)", "high")):
+            shadow_quality.addItem(label, value)
+        shadow_quality.setCurrentIndex(shadow_quality.findData(current.shadow_quality))
         error = QLabel()
         error.setWordWrap(True)
         for label, control in (
@@ -344,6 +348,7 @@ class ProjectControls(QObject):
             ("Player walk speed", walk_speed), ("Interaction range", interaction_range),
             ("Legacy signs", world_signs),
             ("3D rendering", render_pipeline), ("Exposure", exposure),
+            ("Directional shadows", shadow_quality),
         ):
             form.addRow(label, control)
         form.addRow(error)
@@ -357,7 +362,8 @@ class ProjectControls(QObject):
                                           max_width=max_width.value(), max_height=max_height.value(),
                                           walk_speed=walk_speed.value(), interaction_range=interaction_range.value(),
                                           world_signs=world_signs.isChecked(),
-                                          render_pipeline=render_pipeline.currentData(), exposure=exposure.value())
+                                          render_pipeline=render_pipeline.currentData(), exposure=exposure.value(),
+                                          shadow_quality=shadow_quality.currentData())
                 name = project_name.text()
                 if creating:
                     apply_settings(name, updated)
@@ -377,8 +383,8 @@ class ProjectControls(QObject):
         buttons.accepted.connect(apply)
         dialog.exec()
         if (not creating and project.settings != current
-                and (project.settings.render_pipeline, project.settings.exposure)
-                != (current.render_pipeline, current.exposure)):
+                and (project.settings.render_pipeline, project.settings.exposure, project.settings.shadow_quality)
+                != (current.render_pipeline, current.exposure, current.shadow_quality)):
             self.window.viewport.reload()
 
     def gameplay_defaults_dialog(self):

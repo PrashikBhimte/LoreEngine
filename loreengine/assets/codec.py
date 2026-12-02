@@ -4,7 +4,7 @@ from dataclasses import asdict
 from uuid import UUID
 
 from loreengine.runtime.components import (
-    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
+    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight, ReflectionProbe,
     Atmosphere, ScriptBinding, TriggerBox,
 )
 from loreengine.runtime.scene import Scene, Transform
@@ -16,6 +16,7 @@ COMPONENT_TYPES = {
     "model": ModelAsset, "material": MaterialOverride,
     "script": ScriptBinding, "trigger_box": TriggerBox,
     "atmosphere": Atmosphere,
+    "reflection_probe": ReflectionProbe,
 }
 COMPONENT_NAMES = {kind: name for name, kind in COMPONENT_TYPES.items()}
 
