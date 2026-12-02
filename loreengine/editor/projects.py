@@ -327,6 +327,12 @@ class ProjectControls(QObject):
         interaction_range = QDoubleSpinBox(minimum=0.5, maximum=10, value=current.interaction_range, decimals=2)
         world_signs = QCheckBox("Show legacy room signs")
         world_signs.setChecked(current.world_signs)
+        render_pipeline = QComboBox()
+        render_pipeline.addItem("Legacy (V2 look)", "legacy")
+        render_pipeline.addItem("Physically based (glTF)", "pbr")
+        render_pipeline.setCurrentIndex(render_pipeline.findData(current.render_pipeline))
+        exposure = QDoubleSpinBox(minimum=-4, maximum=4, value=current.exposure, decimals=2)
+        exposure.setSuffix(" stops")
         error = QLabel()
         error.setWordWrap(True)
         for label, control in (
@@ -337,6 +343,7 @@ class ProjectControls(QObject):
             ("Story maximum width", max_width), ("Story maximum height", max_height),
             ("Player walk speed", walk_speed), ("Interaction range", interaction_range),
             ("Legacy signs", world_signs),
+            ("3D rendering", render_pipeline), ("Exposure", exposure),
         ):
             form.addRow(label, control)
         form.addRow(error)
@@ -349,7 +356,8 @@ class ProjectControls(QObject):
                                           fullscreen.isChecked(), play=current.play,
                                           max_width=max_width.value(), max_height=max_height.value(),
                                           walk_speed=walk_speed.value(), interaction_range=interaction_range.value(),
-                                          world_signs=world_signs.isChecked())
+                                          world_signs=world_signs.isChecked(),
+                                          render_pipeline=render_pipeline.currentData(), exposure=exposure.value())
                 name = project_name.text()
                 if creating:
                     apply_settings(name, updated)
@@ -368,6 +376,10 @@ class ProjectControls(QObject):
         buttons.accepted.disconnect(dialog.accept)
         buttons.accepted.connect(apply)
         dialog.exec()
+        if (not creating and project.settings != current
+                and (project.settings.render_pipeline, project.settings.exposure)
+                != (current.render_pipeline, current.exposure)):
+            self.window.viewport.reload()
 
     def gameplay_defaults_dialog(self):
         project = self.project

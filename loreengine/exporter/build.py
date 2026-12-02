@@ -137,7 +137,7 @@ def read_icon(path):
     return data
 
 
-def freeze(work, wheel, log, *, icon=None):
+def freeze(work, wheel, log, *, icon=None, pbr=False):
     package = work / "loreengine"
     package.mkdir()
     (package / "__init__.py").touch()
@@ -151,10 +151,11 @@ def freeze(work, wheel, log, *, icon=None):
     options = {
         "gui_apps": {FREEZER_APP: "launch_game.py"}, "platforms": ["win_amd64"],
         "requirements_path": "requirements.txt", "use_optimized_wheels": False, "plugins": ["pandagl"],
-        "include_modules": {FREEZER_APP: ["ctypes", "gltf"]},
+        "include_modules": {FREEZER_APP: ["ctypes", "gltf"] + (["simplepbr"] if pbr else [])},
         "exclude_modules": {"*": ["PySide6", "shiboken6", "loreengine.editor", "loreengine.intelligence",
-                                  "tkinter", "setuptools", "pip", "pytest", "test", "gltf.viewer", "simplepbr",
-                                  "_testcapi", "_testinternalcapi", "_testlimitedcapi"]},
+                                  "tkinter", "setuptools", "pip", "pytest", "test", "gltf.viewer",
+                                  "_testcapi", "_testinternalcapi", "_testlimitedcapi"]
+                            + ([] if pbr else ["simplepbr"])},
         "extra_prc_data": "audio-library-name null\n",
     }
     if icon is not None:
@@ -179,7 +180,10 @@ def copy_notices(output, wheel, project):
             path = Path(name)
             if ".dist-info/" in name and path.name.lower().startswith(("license", "notice", "copying")):
                 (folder / f"Panda3D-{path.name}").write_bytes(archive.read(name))
-    for package in ("panda3d-gltf", "typing-extensions"):
+    packages = ["panda3d-gltf", "typing-extensions"]
+    if project.settings.render_pipeline == "pbr":
+        packages.append("panda3d-simplepbr")
+    for package in packages:
         dist = distribution(package)
         for item in dist.files or ():
             if ".dist-info/" in item.as_posix() and item.name.lower().startswith(("license", "notice", "copying")):
@@ -288,7 +292,8 @@ def build(root, output, *, startup="story", resolution=None, approvals=None, whe
             with NamedTemporaryFile(dir=output.parent, prefix=f"{output.name}.", suffix=".build.log",
                                     delete=False) as retry_log:
                 log = Path(retry_log.name)
-        payload = freeze(work, wheel, log, icon=icon_data)
+        payload = freeze(work, wheel, log, icon=icon_data,
+                         pbr=project.settings.render_pipeline == "pbr")
         executable = f"{project.name}.exe"
         frozen = payload / f"{FREEZER_APP}.exe"
         if frozen.name != executable:

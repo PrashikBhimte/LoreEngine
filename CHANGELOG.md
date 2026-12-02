@@ -5,6 +5,7 @@
 - Consolidated the engineering workflow and preserved V1/V2 stage records in an archive. No engine behavior changed.
 - Planned V3 Stages 25–31 and retained Stage 32 as a deferred release gate.
 - Stage 25: added repeatable native runtime and Qt editor performance benchmarks, dense-scene and saved-project measurements, hardware metadata, provisional quality targets and focused regression coverage. Fixed viewport benchmark sampling after its 120-entry history filled. GPU time and draw calls remain external profiling measurements.
+- Stage 26: added opt-in PBR rendering for glTF materials, exposure controls, matching editor/play/game export, and optional PBR runtime license packaging. Existing V2 projects retain Legacy rendering by default.
 
 ## 2.0.0 — V2
 

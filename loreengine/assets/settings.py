@@ -48,6 +48,8 @@ class ProjectSettings:
     walk_speed: float = 3.7
     interaction_range: float = 2.4
     world_signs: bool = True
+    render_pipeline: str = "legacy"
+    exposure: float = 0.0
 
     def __post_init__(self):
         if isinstance(self.play, dict):
@@ -84,6 +86,10 @@ class ProjectSettings:
                 or not 0.5 <= self.interaction_range <= 10
                 or type(self.world_signs) is not bool):
             raise ValueError("Invalid movement, interaction range or world sign setting.")
+        if self.render_pipeline not in ("legacy", "pbr"):
+            raise ValueError("Rendering mode must be Legacy or PBR.")
+        if type(self.exposure) not in (int, float) or not isfinite(self.exposure) or not -4 <= self.exposure <= 4:
+            raise ValueError("Exposure must be between -4 and +4 stops.")
 
     @property
     def resolution(self):

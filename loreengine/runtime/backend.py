@@ -87,6 +87,7 @@ class Runtime:
         self._accumulator = 0.0
         self.simulation_ticks = 0
         self._frame_driver = None
+        self._pbr = None
         self._camera_controls = camera_controls
         self.input = InputState(CAMERA_KEYS)
         self.world = BulletWorld()
@@ -140,6 +141,8 @@ class Runtime:
     def build_scene(self, scene, project=None, *, strict_assets=False):
         """Build entities on the engine thread, yielding after each native entity."""
         self._project, self._strict_assets = project, strict_assets
+        if project is not None:
+            self.configure_rendering(project.settings)
         atmosphere = None
         for entity in scene.entities():
             self._instantiate(entity, scene)
@@ -181,6 +184,25 @@ class Runtime:
         self._camera = None
         self._project = None
         self._accumulator = 0.0
+
+    def configure_rendering(self, settings):
+        """Enable the opt-in PBR path before constructing an authored scene."""
+        if settings.render_pipeline == "legacy":
+            if self._pbr is not None:
+                raise ValueError("a running PBR game cannot switch to legacy rendering")
+            return
+        if self.window is None:
+            raise RuntimeError("PBR rendering needs a graphics window")
+        if self._pbr is None:
+            from simplepbr import Pipeline
+
+            self._pbr = Pipeline(render_node=self._base.render, window=self.window,
+                                 camera_node=self.view_camera, taskmgr=self._base.taskMgr,
+                                 msaa_samples=0, use_normal_maps=True, use_occlusion_maps=True,
+                                 enable_shadows=False, exposure=settings.exposure)
+            LOG.info("Enabled PBR rendering at %+g exposure stops", settings.exposure)
+        else:
+            self._pbr.exposure = settings.exposure
 
     def _instantiate(self, entity, scene):
         transform = scene.component(entity.id, Transform)
@@ -337,6 +359,8 @@ class Runtime:
     def render_texture(self):
         if self._readback is None:
             raise RuntimeError("render requires an offscreen readback buffer")
+        if self._pbr is not None:
+            self._base.render.setShaderInput("camera_world_position", self.view_camera.getPos(self._base.render))
         self._base.graphicsEngine.renderFrame()
         return self._readback
 
@@ -532,6 +556,10 @@ class Runtime:
         self._ids_by_body.clear()
         if self._base is not None:
             self._base.taskMgr.remove("LoreEngine runtime")
+            if self._pbr is not None:
+                self._base.taskMgr.remove("simplepbr update")
+                self._pbr._filtermgr.cleanup()
+                self._pbr = None
             self._root.clearLight()
             if self._readback is not None:
                 self.window.clearRenderTextures()

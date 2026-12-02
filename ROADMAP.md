@@ -8,7 +8,7 @@ Build an offline-capable, Python-scriptable, professional but lightweight 3D eng
 
 ## Current status and carryover
 
-- **Current task:** Stage 25 completed and approved. Stage 26 is next; no Stage 26 implementation has started. The V2 editor package follow-up is deferred at the user's request.
+- **Current task:** Stage 26 rendering foundation completed and approved; Stage 27 awaits authorization. Stage 25 is checkpointed at `1f67b28`. The V2 editor package follow-up is deferred at the user's request.
 - **V1 Stages 00–10:** Completed, version 1.0.0 on `v1`.
 - **V2 Stages 11–24:** Completed, version 2.0.0 on `main` and `v2`; `v3` starts at that checkpoint. Stage 18 demo manual checks and publisher sign-off were reported by the user. Historical approvals and evidence are preserved under `docs/archive/v1-v2/` and in Git.
 - **V2 editor package follow-up:** Manual checks M24-R1–R4 for the exact `build/LoreEngine-2.0.0-Windows-x64` package remain **unreported**. Its relocated/clean-machine run and exact payload redistribution review remain pending. See [preserved manual guide](docs/verification/v2-editor-package-manual.md). Do not infer that the game export sign-off covers this editor package.
@@ -22,7 +22,7 @@ Stages 25–31 are planned and will be implemented one at a time after explicit 
 | Stage | Status | Intended outcome and acceptance focus |
 | --- | --- | --- |
 | **25 — Performance baseline** | Completed | Representative first-person scene fixtures and repeatable CPU/GPU frame-time, memory, draw-call, load-time and editor responsiveness measurements. Established provisional low-end and discrete-GPU hardware targets and quality tiers. User approved the documented GPU/draw-call reporting limitation. |
-| **26 — Rendering foundation** | Pending | Physically based materials, texture maps and color spaces, tone mapping and exposure, with V2 material compatibility and editor/play/export visual parity. Verify reference materials across all three paths. |
+| **26 — Rendering foundation** | Completed | Physically based materials, texture maps and color spaces, tone mapping and exposure, with V2 material compatibility and editor/play/export visual parity. Reference materials verified across all three paths. |
 | **27 — Realistic interior lighting** | Pending | Measured shadow controls, reflection strategy, static lighting and restrained atmospheric effects. Verify a believable interior at each quality tier against Stage 25 targets. |
 | **28 — Production asset pipeline** | Pending | Import diagnostics for scale, materials and dependencies; appropriate LODs, texture profiles, collision proxies and asset budgets. Verify a complex GLB and measure size, memory and load time. |
 | **29 — Scene performance** | Pending | Target proven bottlenecks with visibility/culling, repeated-prop instancing and bounded background preparation. Verify dense rooms and scene transitions without editor stalls. |
@@ -49,3 +49,9 @@ The user subsequently confirmed **M25-01 and M25-02 passed**. Their `build/stage
 The user then confirmed **M25-03 passed**: the separate PStats window opened and showed timing graphs. Their `build/stage25-manual-pstats.json` records `pstats_enabled=true` and 1,200 frames; GPU time and draw-call fields remain `null` because PStats is a separate viewer. No numeric GPU time or actual draw-call count was captured. The user explicitly approved Stage 25 with this documented limitation on 2026-12-02 and asked to continue under the V3 workflow. The V2 editor package checks remain deferred.
 
 Provisional V3 quality targets, to revise after representative textured scenes and a second hardware sample: **Low** — Vega 3-class integrated GPU, 1280×720, p95 frame wall at most 33.3 ms, process working set below 2 GiB; **High** — RTX 3060-class discrete GPU, 1920×1080, p95 at most 16.7 ms, process working set below 4 GiB. Editor goal: dense-scene request-to-frame p95 at most 50 ms and Qt heartbeat lateness p95 at most 16 ms. The current dense Qt sample misses both editor goals. These are engineering targets, not verified support claims; the discrete-GPU tier has not been tested.
+
+## Stage 26 verification snapshot — 2026-12-02
+
+Opt-in PBR uses the existing BSD-licensed `panda3d-simplepbr` dependency for glTF metallic/roughness, base color and normal maps, with project exposure settings in editor, play and frozen game. Legacy remains the default for V2 projects. Six Stage 26 tests passed; the affected regression set passed **52** tests. Full regression: **148 passed, 3 skipped, 1 failed**. The failure was `test_catalog_opens_project_and_removal_releases_name`: Windows returned an unspecified error when the test moved a workspace folder to the Recycle Bin in this sandbox. It did not involve rendering. Panda3D glTF texture loading aborted on this host's `#!sandbox` temporary path; reruns with pytest `--basetemp` under `build` passed.
+
+The user confirmed the PBR reference scene changed exposure in the editor and matched in Play mode and the exported game; a V2 game selected Legacy by default. They approved Stage 26 on 2026-12-02. The V2 editor package follow-up remains deferred.
