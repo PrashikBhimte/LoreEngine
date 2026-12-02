@@ -228,11 +228,15 @@ Approval (2026-12-01): "i approve the stage 17, make git checkpoint"
 
 ## Stage 18 — V2 demo and Windows release verification
 
-See the [draft Stage 18 manual guide](docs/stages/18-manual.md).
+See the [Stage 18 manual guide](docs/stages/18-manual.md). User-reported pass for the Stage 18 demo and release candidate.
 
-- [ ] M18-01 — Complete both demo routes.
-- [ ] M18-02 — Verify upgrade and reuse.
-- [ ] M18-03 — Inspect the release candidate.
+- [x] M18-01 — Complete both demo routes. | Actual: pass | Evidence: user reported all Stage 18 manual tests passed.
+- [x] M18-02 — Verify upgrade and reuse. | Actual: pass | Evidence: user reported all Stage 18 manual tests passed.
+- [x] M18-03 — Inspect the release candidate. | Actual: pass | Evidence: user reported all Stage 18 manual tests passed.
+
+Approval (2026-12-02): "everything works fine, they passed, also i approve the stage."
+
+Publisher sign-off (2026-12-02): "I prashik , sign off the demo game for current stage." The Stage 18 manual export is `build/stage18-manual-f0399077-fbbe-4144-a423-1abb3743cf45/exports/The Last Room V2`; its `sbom.json` SHA-256 is `7f67c57dcf6dc9ff71c8498e58599eef5987c6832d68f0d7f9361352e90d0d90`. This records the candidate found in the user's Stage 18 trial; no other payload inherits this sign-off.
 
 ## Stage 19 — Authored opening and main menu
 

@@ -241,6 +241,8 @@ class Script(Behaviour):
     process = subprocess.Popen([str(exe)], cwd=unrelated, env=env)
     try:
         handle = wait_for_game_log(process, log, project.name, "Opened main menu")
+        ctypes.windll.user32.SetForegroundWindow(handle)
+        sleep(0.2)
         press_windows_key(handle, 0x0D)
         assert wait_for_game_log(process, log, project.name, "Loaded scene Maintenance") == handle
         details = log.read_text(encoding="utf-8")

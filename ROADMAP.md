@@ -24,7 +24,7 @@ Stages 00–10 are complete and form **LoreEngine Version 1 (1.0.0)** at `dee5b0
 - [x] Stage 15 — Authored scenes and single-window loading. V2 requests 4, 10. [Plan](docs/stages/15.md) · [Manual guide](docs/stages/15-manual.md)
 - [x] Stage 16 — Game menus, openings and save slots. V2 requests 3, 4, 6. [Plan](docs/stages/16.md) · [Manual guide](docs/stages/16-manual.md)
 - [x] Stage 17 — In-game display, audio and controls. V2 requests 3, 5, 6. [Plan](docs/stages/17.md) · [Manual guide](docs/stages/17-manual.md)
-- [ ] Stage 18 — V2 demo and Windows release verification. Deferred at user request. [Plan](docs/stages/18.md) · [Draft manual guide](docs/stages/18-manual.md)
+- [x] Stage 18 — V2 demo and Windows release verification. User manual checks and publisher sign-off recorded; focused exported-menu check passed. [Plan](docs/stages/18.md) · [Manual guide](docs/stages/18-manual.md)
 
 ## Editable game UI and project-owned gameplay
 

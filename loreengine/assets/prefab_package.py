@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 from tempfile import TemporaryDirectory
+from time import sleep
 from uuid import uuid4
 
 from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
@@ -19,6 +20,18 @@ from .project import Project, Provenance, _atomic_json, read_json
 
 MANIFEST = "prefab-package.json"
 UUID_LITERAL = re.compile(r"(?i)\b[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}\b")
+
+
+def _rename_transient(source, destination):
+    """Allow Windows scanners a bounded interval to release a newly staged directory."""
+    for delay in (0.1, 0.25, 0.5, 1.0, 2.0, 3.0, None):
+        try:
+            source.rename(destination)
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in {5, 32, 33} or delay is None:
+                raise
+            sleep(delay)
 
 
 def prefab_dependencies(scene):
@@ -173,21 +186,20 @@ def import_prefab(project, manifest):
                         scene.set_component(entity.id, replace(item, path=f"scripts/{package_id}/{item.path[8:]}"))
             prefab = staged.add_prefab(data["name"], scene, Provenance(**data["provenance"]))
             records = {}
-            for index, item in enumerate(staged.assets.values()):
+            for item in staged.assets.values():
                 source_path = staged.resolve(item.path)
-                source_path.parent.rename(staged.resolve(f"assets/{index}"))
-                records[item.id] = replace(item, path=f"assets/{package_id}/{index}/{source_path.name}")
+                records[item.id] = replace(item, path=f"assets/{package_id}/{source_path.parent.name}/{source_path.name}")
             asset_dir = project.resolve(f"assets/{package_id}")
             asset_dir.parent.mkdir(exist_ok=True)
             if scripts:
                 script_dir = project.resolve(f"scripts/{package_id}")
                 script_dir.parent.mkdir(exist_ok=True)
-                staged.resolve("scripts").rename(script_dir)
+                _rename_transient(staged.resolve("scripts"), script_dir)
             try:
-                staged.resolve("assets").rename(asset_dir)
+                _rename_transient(staged.resolve("assets"), asset_dir)
             except OSError:
                 if scripts:
-                    script_dir.rename(staged.resolve("scripts"))
+                    _rename_transient(script_dir, staged.resolve("scripts"))
                 raise
             project.assets.update(records)
             return records[prefab.id], scripts

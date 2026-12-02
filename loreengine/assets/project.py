@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from time import sleep
 from uuid import UUID, uuid4
 
 from loreengine.runtime.components import MaterialOverride, ModelAsset
@@ -424,7 +425,14 @@ class Project:
                 load_model(str(copied_model))
             elif kind == "audio":
                 read_pcm(bundle / source.name, validate_only=True)
-            bundle.rename(destination.parent)
+            for delay in (0.1, 0.25, 0.5, 1.0, None):
+                try:
+                    bundle.rename(destination.parent)
+                    break
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) not in {5, 32, 33} or delay is None:
+                        raise
+                    sleep(delay)
         self.assets[asset_id] = record
         return record
 

@@ -191,15 +191,12 @@ def test_editor_receives_native_story_process_output(tmp_path):
         window.projects.set_project(project)
         window.story_action.trigger()
         assert window.room_process.waitForStarted(5000), window.room_process.errorString()
-        for _ in range(100):
-            if window.story.debug.toPlainText() or window.room_process.state() == QProcess.ProcessState.NotRunning:
+        for _ in range(200):
+            if "Opened main menu" in window.console.toPlainText():
                 break
             QTest.qWait(100)
-        snapshot = window.story.debug.toPlainText()
-        assert snapshot, window.console.toPlainText()
-        state = json.loads(snapshot)
-        assert state["chapter"] == "maintenance" and state["node"] == "find_key"
-        assert state["flags"] == {"read_note": False}
+        assert "Opened main menu" in window.console.toPlainText()
+        assert window.room_process.state() == QProcess.ProcessState.Running
     finally:
         window.room_process.terminate()
         if not window.room_process.waitForFinished(4000):

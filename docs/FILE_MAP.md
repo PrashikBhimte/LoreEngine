@@ -13,5 +13,6 @@ Use this as a starting point, then inspect the linked code and its callers befor
 | Public Python behavior SDK and script approval | `loreengine/sdk/api.py`, `source.py`, `loreengine/runtime/scripts.py`, `backend.py`, `loreengine/editor/script_panel.py` | `tests/integration/test_sdk_runtime.py`, `test_stage23.py` |
 | Editor project and scene workflow | `loreengine/editor/window.py`, `document.py`, `projects.py`, `scene_tools.py`, `viewport.py` | `tests/integration/test_editor.py` |
 | Export and launch | `loreengine/exporter/build.py`, `launch.py`, `inventory.py` | `tests/integration/test_export.py`, `test_stage24.py` |
+| Integrated V2 demo and release evidence | `tools/stage18_fixture.py`, `loreengine/exporter/inventory.py`, `docs/stages/18-manual.md` | `tests/integration/test_stage18.py` |
 
 Stage plans and acceptance guides are in `docs/stages/NN.md` and `NN-manual.md`. `ROADMAP.md`, `TRACKING.md`, `PROGRESS.md`, `progress.json`, and `MANUAL_TESTS.md` carry scope and gate evidence.

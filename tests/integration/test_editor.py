@@ -515,7 +515,7 @@ def test_project_settings_dialog_validates_and_saves_per_project(editor, tmp_pat
             name, version, developer, publisher = (
                 field for field in dialog.findChildren(QLineEdit) if field.parent() is dialog
             )
-            width, height = dialog.findChildren(QSpinBox)
+            width, height = [field for field in dialog.findChildren(QSpinBox) if type(field) is QSpinBox][:2]
             ok = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
             version.setText("bad")
             ok.click()
@@ -572,7 +572,7 @@ def test_new_project_settings_are_saved_on_creation(editor, tmp_path, monkeypatc
             name.setText("New project")
             version.setText("3.0.0")
             developer.setText("Initial studio")
-            width, height = dialog.findChildren(QSpinBox)
+            width, height = [field for field in dialog.findChildren(QSpinBox) if type(field) is QSpinBox][:2]
             width.setValue(960)
             height.setValue(640)
             ok.click()
