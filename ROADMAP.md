@@ -12,7 +12,7 @@
 - [x] Stage 09: Standalone export — see docs/stages/09.md
 - [x] Stage 10: Demo and release — see docs/stages/10.md
 
-Stages 00–10 are complete and form **LoreEngine Version 1 (1.0.0)** at `dee5b03` on `main`. Version 2 development is on `codex/v2`. Each stage starts after explicit user authorization and stops for manual acceptance and approval.
+Stages 00–10 form **LoreEngine Version 1 (1.0.0)**, preserved on `v1` with its Windows editor packaging checkpoint. Stages 11–24 form **Version 2 (2.0.0)** on `main` and `v2`; `v3` starts at the Version 2 release checkpoint. No new feature stage is active. Each stage starts after explicit user authorization and stops for manual acceptance and approval.
 
 - [x] Stage 11 — Editor appearance and preferences. [Manual guide](docs/stages/11-manual.md)
 

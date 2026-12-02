@@ -1,6 +1,10 @@
 # Manual acceptance — user-owned
 Mark checks only after personal testing. Record actual result, OS, date, evidence and feedback. Codex may transcribe only explicit user results.
 
+## Version 2 editor package
+
+See the [v2 editor package guide](docs/stages/24-release-manual.md) for prerequisites, launch commands, fixture, steps and expected results. M24-R1 through M24-R4 have no reported manual outcome yet.
+
 ## Stage 00 — Architecture and feasibility
 
 See the [Stage 00 setup, fixtures, steps and expected results](docs/stages/00-manual.md).

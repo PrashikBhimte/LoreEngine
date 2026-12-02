@@ -100,7 +100,7 @@ Use Qt Fusion and a LoreEngine palette for portable editor chrome. Qt actions re
 
 The dark palette uses near-black and charcoal surfaces with neutral gray selection backgrounds. The mint accent is reserved for branding and links.
 
-The original hexagonal L mark has an SVG source and a multi-resolution ICO used by Qt and the Windows Explorer shortcut. The shortcut launches the source editor through the local virtual environment. A redistributable editor executable would need its own packaging and license review. The Help menu displays the repository's existing third-party notices, licensing policy, and bundled license files. The repository currently contains no top-level LoreEngine license grant.
+The original hexagonal L mark has an SVG source and a multi-resolution ICO used by Qt and the Windows Explorer shortcut. The shortcut launches the source editor through the local virtual environment. The Version 2 local Windows editor package uses a versioned .NET launcher and isolated CPython runtime from the Version 1 packaging workflow. Its source and local payload remain separate from any redistribution decision; the package needs its own license review before distribution. The Help menu displays the repository's existing third-party notices, licensing policy, and bundled license files. The repository currently contains no top-level LoreEngine license grant.
 
 ## Stage 12 — Project identity and export naming
 

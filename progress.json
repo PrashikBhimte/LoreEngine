@@ -1,6 +1,13 @@
 {
-  "current_stage": 18,
-  "engine_version": "2.0.0-dev",
+  "current_stage": null,
+  "engine_version": "2.0.0",
+  "editor_package": {
+    "version": "2.0.0",
+    "path": "build/LoreEngine-2.0.0-Windows-x64",
+    "manual_guide": "docs/stages/24-release-manual.md",
+    "manual": "not_run",
+    "redistribution_review": "pending"
+  },
   "stages": [
     {
       "id": 0,

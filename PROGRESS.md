@@ -1,5 +1,11 @@
 # Codex evidence log
 
+## LoreEngine Version 2 (2.0.0) editor package — 2026-12-02
+
+- The user declared all v2 stages complete and requested a v2 executable, v2 on `main`, preserved v1 code, and a new `v3` branch. The v1 packaging commit was merged into the v2 line; `v1` retains that original checkpoint. The local v2 package is `build/LoreEngine-2.0.0-Windows-x64`. The versioned launcher and builder are under `release/v2-windows-x64` and `tools/build_v2_editor.py`.
+- The pinned Windows x64 CPython 3.13.7 environment built the package with exit 0. The package's `payload.json` SHA-256 is `115c487ec8a4927121fa5d23faed971180fdc485dd4d851b2cb4eecf7dc5c9d7`. All 4,592 file hashes matched. Bundled imports of the editor, Panda3D and PySide6 passed. The launcher stayed running and started one bundled Python process with a `LoreEngine Editor` window on this host. No relocated editor or clean machine run was performed for this exact package.
+- Reviewed the packaging follow-up under [REVIEW.md](REVIEW.md): the v1 launcher process contract is retained, version and release paths are updated, the local payload includes source and dependency notices, and the exact editor payload still needs separate redistribution review. [Manual checks](docs/stages/24-release-manual.md) remain unreported. Stage 18 publisher sign-off stays scoped to its existing game export.
+
 ## Stage 18 approval and checkpoint — 2026-12-02
 
 The user reported M18-01 through M18-03 passed, approved Stage 18, and stated, "I prashik , sign off the demo game for current stage." The Stage 18 manual export found at `build/stage18-manual-f0399077-fbbe-4144-a423-1abb3743cf45/exports/The Last Room V2` has `sbom.json` SHA-256 `7f67c57dcf6dc9ff71c8498e58599eef5987c6832d68f0d7f9361352e90d0d90`; the sign-off is recorded against this candidate. The user requested no full regression run. The sole unresolved Stage 24 relocated-export menu check was rerun with `.\.venv\Scripts\python.exe -m pytest -q tests/integration/test_stage24.py::test_stage24_relocated_export_runs_custom_ui_action --tb=short`; it exited 0 with **1 passed in 48.65 seconds**. Earlier full-suite failures and focused retests remain recorded below. Stage 18 is approved; no next stage was started.
