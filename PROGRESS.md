@@ -1,5 +1,15 @@
 # Codex evidence log
 
+## Stage 22 approval — 2026-12-02
+
+The user confirmed M22-01 passed, approved Stage 22, and authorized the Git checkpoint. The existing focused automated evidence applies. Stage 23 remains pending.
+
+## Stage 22 manual handoff — 2026-12-02
+
+- Added optional authored HUD, Choice and Ending layouts to the existing versioned presentation document and editor. Live read-only channels expose objective, chapter, subtitle, inventory, interaction prompt and controls, notices, conditional choices and ending copy. Authors may remove individual elements, including the crosshair. Arrow/Enter and number keys select choices.
+- Focused Windows check: `.\.venv\Scripts\python.exe -m pytest -q --tb=short --basetemp $check tests/integration/test_stage22.py`, with `$check` a fresh directory under `build`. Final exit 0, **1 passed in 2.14 seconds**. It covered editor creation, persistence, invalid channel rejection, native objective binding, removed crosshair, conditional choice rows, keyboard selection and ending text. Initial collection failed because the new test imported `RoomSession` from the wrong module; corrected before the passing runs.
+- Reviewed the stage diff under REVIEW.md for fallback compatibility, layout validation, native node cleanup, input routing, resize behavior, assets, packaging and dependencies. No new dependencies. Physical appearance, pointer interaction and exported gameplay remain unverified and are included in the manual guide. Stage 23 is pending. [Stage 22 manual guide](docs/stages/22-manual.md)
+
 ## Stage 21 approval — 2026-12-01
 
 The user passed M21-01, approved Stage 21, and authorized the checkpoint. The checkpoint uses the existing automated evidence. Stage 22 remains pending at the user's request.

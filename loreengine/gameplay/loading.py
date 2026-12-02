@@ -316,7 +316,9 @@ class LoadingGame:
             chapter_autosave = self.menus is not None and self.menus.presentation.autosave == "chapter_entry"
             self.hud = StoryWindow(self.session, data.story, data.slot, debug=self.debug, managed=True,
                                    authored=data.project is not None, menus=self.menus,
-                                   chapter_autosave=chapter_autosave)
+                                   chapter_autosave=chapter_autosave,
+                                   presentation=self.menus.presentation if self.menus is not None else None,
+                                   project=data.project, images=self.menus.data.images if self.menus is not None else None)
             if self.menus is not None:
                 self.menus.settings.apply()
             if data.checkpoint:

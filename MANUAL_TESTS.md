@@ -262,7 +262,9 @@ Approval (2026-12-01): "marked the test as passed, and current stage approved, m
 
 See the [Stage 22 manual guide](docs/stages/22-manual.md).
 
-- [ ] M22-01 — Authored HUD and story screens.
+- [x] M22-01 — Authored HUD and story screens. | Actual: pass | Evidence: user confirmed.
+
+Approval (2026-12-02): "The test is passed, and stage is also approved. Make a git checkpoint."
 
 ## Stage 23 — Python UI SDK and project-owned gameplay
 

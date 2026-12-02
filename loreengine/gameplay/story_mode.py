@@ -8,6 +8,7 @@ from loreengine.narrative.story import GraphError
 from loreengine.runtime.backend import FIXED_STEP
 
 from .scenes import SCENES
+from .story_overlay import StoryOverlay
 from .window import GameWindow
 
 
@@ -49,7 +50,7 @@ class StoryWindow(GameWindow):
     help_suffix = "   F5 Save   F9 Load   F8 Checkpoint"
 
     def __init__(self, game, story, slot, *, debug=False, managed=False, authored=False,
-                 chapter_autosave=False, menus=None):
+                 chapter_autosave=False, menus=None, presentation=None, project=None, images=None):
         self.story, self.slot = story, slot
         self.pending = None
         self.notice = ""
@@ -65,16 +66,27 @@ class StoryWindow(GameWindow):
         self.track = None
         self.sequence_time = 0
         self.caption = ""
+        self.story_overlays = {}
+        self.choice_focus = 0
         super().__init__(game)
         self.chapter_label = self._text("", (0, 0.79), 0.045, "accent")
         self.objective_label = self._text("", (0, 0.69), 0.048)
         self.subtitle = self._text("", (0, -0.48), 0.048)
         self.save_status = self._text("", (0, 0.57), 0.038)
+        if presentation is not None and project is not None:
+            for key, layout in presentation.story_layouts:
+                self.story_overlays[key] = StoryOverlay(self.runtime, project, layout, images or {}, self.root)
+            for key in ("choice", "ending"):
+                if key in self.story_overlays:
+                    self.story_overlays[key].root.hide()
         for number in range(1, 10):
             self.events.accept(str(number), self.choose, [number - 1])
         self.events.accept("f5", self.quick_save)
         self.events.accept("f9", self.load)
         self.events.accept("f8", self.load, [True])
+        self.events.accept("arrow_down", self.move_choice, [1])
+        self.events.accept("arrow_up", self.move_choice, [-1])
+        self.events.accept("enter", self.activate_choice)
         self._story_widgets_ready = True
         self._sync_sequence()
         self.refresh()
@@ -199,6 +211,17 @@ class StoryWindow(GameWindow):
             self._sync_sequence()
             self.refresh()
 
+    def move_choice(self, step):
+        if self.story.node["kind"] == "choice" and not self.game.paused:
+            choices = self.story.choices()
+            if choices:
+                self.choice_focus = (self.choice_focus + step) % len(choices)
+                self.refresh()
+
+    def activate_choice(self):
+        if self.story.node["kind"] == "choice":
+            self.choose(self.choice_focus)
+
     def quick_save(self):
         if self.menus is None or not self.game.paused:
             self.save()
@@ -236,6 +259,10 @@ class StoryWindow(GameWindow):
             self.runtime.request_stop()
 
     def refresh(self):
+        if self._story_widgets_ready:
+            for widget in (self.inventory, self.prompt, self.message, self.help, self.chapter_label,
+                           self.objective_label, self.subtitle, self.save_status):
+                widget.show()
         super().refresh()
         if not self._story_widgets_ready:
             return
@@ -249,10 +276,17 @@ class StoryWindow(GameWindow):
         kind = story.node["kind"]
         caption = self.caption if self.track else story.node.get("subtitle", "") if kind in {"event", "delay"} else ""
         self._show_text(self.subtitle, caption if not modal else "")
+        self._refresh_overlays(kind, caption, modal)
         if self.track and not modal:
             self.crosshair.hide()
             self._show_text(self.prompt, "")
         if modal or self.track or kind not in {"choice", "ending"}:
+            return
+        if kind in self.story_overlays:
+            self.modal.hide()
+            self.crosshair.hide()
+            self._show_text(self.prompt, "")
+            self._show_text(self.message, "")
             return
         self.modal.show()
         self.crosshair.hide()
@@ -268,7 +302,48 @@ class StoryWindow(GameWindow):
             lines = [story.node.get("subtitle", ""), "", f"{controls}    F9 Load    F8 Checkpoint"]
         self._show_text(self.modal_text, "\n".join(lines))
 
+    def _refresh_overlays(self, kind, caption, modal):
+        if not self.story_overlays:
+            return
+        story = self.story
+        prompt = self.prompt.getText()
+        values = {
+            "hud.crosshair": "+" if not modal and not self.track and kind not in ("choice", "ending") else "",
+            "hud.inventory": self.inventory.getText(), "hud.prompt": prompt,
+            "hud.message": self.message.getText(), "hud.controls": self.help.getText(),
+            "story.chapter": story.graph.chapters[story.chapter]["title"],
+            "story.objective": story.graph.objectives[story.node["objective"]],
+            "story.subtitle": caption if not modal else "", "story.notice": self.notice,
+            "story.binding.interact": self.binding_label("interact"),
+            "story.binding.flashlight": self.binding_label("flashlight"),
+            "story.ending.title": story.node.get("title", "") if kind == "ending" else "",
+            "story.ending.text": story.node.get("subtitle", "") if kind == "ending" else "",
+        }
+        if kind == "choice":
+            values["story.subtitle"] = story.node.get("subtitle", "Choose a response.")
+            values["story.choices"] = "\n".join(
+                f"{'>' if index == self.choice_focus else ' '} {index + 1}  {label}"
+                for index, (_, label) in enumerate(story.choices()))
+        for key, overlay in self.story_overlays.items():
+            visible = not modal and (key == "hud" and kind not in ("choice", "ending")
+                                     or key == kind and kind in ("choice", "ending"))
+            if visible:
+                overlay.root.show()
+                overlay.update(values)
+            else:
+                overlay.root.hide()
+        if "hud" in self.story_overlays and not modal:
+            for widget in (self.crosshair, self.inventory, self.prompt, self.message, self.help,
+                           self.chapter_label, self.objective_label, self.subtitle, self.save_status):
+                widget.hide()
+        if kind in self.story_overlays and kind in ("choice", "ending") and not modal:
+            for widget in (self.inventory, self.prompt, self.message, self.help,
+                           self.chapter_label, self.objective_label, self.subtitle, self.save_status):
+                widget.hide()
+
     def close(self):
+        for overlay in self.story_overlays.values():
+            overlay.close()
         for text in (self.chapter_label, self.objective_label, self.subtitle, self.save_status):
             text.destroy()
         super().close()

@@ -37,6 +37,7 @@ class Presentation:
     opening_layout: ScreenLayout | None = None
     menu_layout: ScreenLayout | None = None
     route_layouts: tuple = ()
+    story_layouts: tuple = ()
     manual_slot_count: int = 3
     manual_slot_labels: tuple = ()
 
@@ -62,6 +63,17 @@ class Presentation:
             validate_route(key, layout)
             routes[key] = layout
         object.__setattr__(self, "route_layouts", tuple(routes.items()))
+        from .story_screens import STORY_SCREENS, validate_story_layout
+        if not isinstance(self.story_layouts, (tuple, list)):
+            raise ValueError("Invalid story layouts.")
+        story_layouts = {}
+        for key, value in self.story_layouts:
+            if key not in STORY_SCREENS or key in story_layouts:
+                raise ValueError(f"Unknown or duplicate story screen: {key}")
+            layout = value if isinstance(value, ScreenLayout) else ScreenLayout(**value)
+            validate_story_layout(key, layout)
+            story_layouts[key] = layout
+        object.__setattr__(self, "story_layouts", tuple(story_layouts.items()))
         if type(self.manual_slot_count) is not int or not 1 <= self.manual_slot_count <= 12:
             raise ValueError("Choose between 1 and 12 numbered save slots.")
         labels = self.manual_slot_labels
@@ -121,7 +133,8 @@ class Presentation:
     def resources(self, project, *, decode_art=True):
         images = {}
         decoded = {}
-        for layout in (self.opening_layout, self.menu_layout, *(layout for _, layout in self.route_layouts)):
+        for layout in (self.opening_layout, self.menu_layout, *(layout for _, layout in self.route_layouts),
+                       *(layout for _, layout in self.story_layouts)):
             if layout is None:
                 continue
             for font in (layout.font, *layout.fallback_fonts):

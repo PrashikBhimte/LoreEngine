@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from loreengine.assets.presentation import Presentation, SCREENS
 from loreengine.assets.screen_routes import ROUTES
+from loreengine.assets.story_screens import STORY_SCREENS
 
 from .screen_layout import ScreenLayoutEditor
 
@@ -100,6 +101,19 @@ class PresentationDialog(QDialog):
         self.tabs.addTab(route_page, "Game Screens")
         self.route_selector.currentIndexChanged.connect(self.show_route)
         self.show_route()
+        story_page = QWidget()
+        story_form = QVBoxLayout(story_page)
+        self.story_selector = QComboBox()
+        self.story_stack = QStackedWidget()
+        self.story_editors = {}
+        self.saved_story = dict(current.story_layouts)
+        for key, title in STORY_SCREENS.items():
+            self.story_selector.addItem(title, key)
+        story_form.addWidget(self.story_selector)
+        story_form.addWidget(self.story_stack)
+        self.tabs.addTab(story_page, "Story Screens")
+        self.story_selector.currentIndexChanged.connect(self.show_story)
+        self.show_story()
         self.error = QLabel()
         self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.error.setWordWrap(True)
@@ -123,6 +137,14 @@ class PresentationDialog(QDialog):
             self.route_stack.addWidget(editor)
         self.route_stack.setCurrentWidget(self.route_editors[route])
 
+    def show_story(self):
+        screen = self.story_selector.currentData()
+        if screen not in self.story_editors:
+            editor = ScreenLayoutEditor(screen, self.project, self.saved_story.get(screen), lambda: {})
+            self.story_editors[screen] = editor
+            self.story_stack.addWidget(editor)
+        self.story_stack.setCurrentWidget(self.story_editors[screen])
+
     def apply(self):
         fields = {name: editor.toPlainText() for name, editor in self.details.items()}
         for screen, (title, copy, art) in self.choices.items():
@@ -132,9 +154,11 @@ class PresentationDialog(QDialog):
         try:
             fields.update({f"{screen}_layout": editor.value() for screen, editor in self.layouts.items()})
             layouts = self.saved_routes | {route: editor.value() for route, editor in self.route_editors.items()}
+            story_layouts = self.saved_story | {key: editor.value() for key, editor in self.story_editors.items()}
             value = Presentation(opening_enabled=self.opening.isChecked(), autosave=self.autosave.currentData(),
                                  settings_title=self.settings_title.text(), settings_text=self.settings_text.toPlainText(),
                                  route_layouts=tuple((route, layout) for route, layout in layouts.items() if layout),
+                                 story_layouts=tuple((key, layout) for key, layout in story_layouts.items() if layout),
                                  manual_slot_count=self.manual_slots.value(),
                                  manual_slot_labels=tuple(self.slot_labels.toPlainText().splitlines()),
                                  notices=tuple(line.strip() for line in self.notices.toPlainText().splitlines()

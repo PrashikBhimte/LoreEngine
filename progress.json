@@ -369,11 +369,18 @@
     {
       "id": 22,
       "name": "Authored HUD and story screens",
-      "status": "pending",
+      "status": "approved",
       "plan": "docs/stages/22.md",
       "manual_guide": "docs/stages/22-manual.md",
-      "automated": "not_run",
-      "approval": "pending",
+      "automated": "pass",
+      "automated_evidence": "Focused Windows Stage 22 test passed: 1 passed in 2.14 seconds, exit 0. See PROGRESS.md for command and scope.",
+      "review": "complete",
+      "manual": "pass",
+      "manual_passed": ["M22-01"],
+      "manual_date": "2026-12-02",
+      "approval": "approved",
+      "approval_date": "2026-12-02",
+      "checkpoint_subject": "Complete Stage 22 authored HUD and story screens",
       "blockers": []
     },
     {

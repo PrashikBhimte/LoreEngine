@@ -13,12 +13,29 @@ from PySide6.QtWidgets import (
 
 from loreengine.assets.screen_layout import ACTIONS, ANCHORS, WIDGETS, ScreenLayout, Widget, WidgetStyle
 from loreengine.assets.screen_routes import BINDINGS, INPUT_FIELDS, ROUTES, ROW_ROUTES, SETTINGS_FIELDS
+from loreengine.assets.story_screens import CHANNELS, STORY_SCREENS
 
 
 WIDTH, HEIGHT = 480, 300
 
 
 def starter(screen):
+    if screen in STORY_SCREENS:
+        positions = {
+            "hud": (("hud.crosshair", 0.47, 0.48), ("hud.inventory", 0.08, 0.03),
+                    ("story.chapter", 0.1, 0.1), ("story.objective", 0.1, 0.17),
+                    ("story.subtitle", 0.16, 0.72), ("hud.prompt", 0.17, 0.79),
+                    ("hud.message", 0.17, 0.86), ("hud.controls", 0.05, 0.93),
+                    ("story.notice", 0.1, 0.24)),
+            "choice": (("story.chapter", 0.2, 0.16), ("story.subtitle", 0.15, 0.33),
+                       ("story.choices", 0.18, 0.48)),
+            "ending": (("story.ending.title", 0.2, 0.19), ("story.ending.text", 0.15, 0.39),
+                       ("story.notice", 0.15, 0.8)),
+        }
+        widgets = [Widget(uuid4(), "body" if channel in ("story.choices", "story.ending.text") else "label",
+                          "", x, y, 0.7 if x < 0.3 else 0.06, 0.25 if channel in ("story.choices", "story.ending.text") else 0.06,
+                          0.027, channel=channel) for channel, x, y in positions[screen]]
+        return ScreenLayout(widgets, responsive=True, background=(0, 0, 0, 0))
     widgets = [
         Widget(uuid4(), "title", "", 0.1, 0.06, 0.8, 0.1, 0.044),
         Widget(uuid4(), "body", "", 0.1, 0.19, 0.8, 0.1, 0.029),
@@ -161,7 +178,9 @@ class ScreenLayoutEditor(QWidget):
         self.controls = QHBoxLayout()
         layout.addLayout(self.controls)
         self.kind = QComboBox()
-        for kind in WIDGETS[2:]:
+        for kind in (("body", *WIDGETS[2:]) if screen in STORY_SCREENS else WIDGETS[2:]):
+            if screen in STORY_SCREENS and kind not in ("label", "container", "image", "scroll", "list"):
+                continue
             if kind == "action_list" and screen not in ROW_ROUTES:
                 continue
             self.kind.addItem(kind.replace("_", " ").title(), kind)
@@ -402,6 +421,9 @@ class ScreenLayoutEditor(QWidget):
             channel.addItem("screen.message")
         for name, compatible in BINDINGS.get(self.screen, {}).items():
             if item.kind in compatible:
+                channel.addItem(name)
+        if self.screen in STORY_SCREENS and item.kind in ("label", "body"):
+            for name in CHANNELS[self.screen]:
                 channel.addItem(name)
         channel.setCurrentText(item.channel)
         options = QPlainTextEdit("\n".join(item.options))
