@@ -22,6 +22,7 @@ from loreengine.runtime.components import BoxBody, BoxMesh, Camera, LodModels, M
 from loreengine.runtime.scene import Scene, Transform
 
 from .presentation import PresentationDialog
+from .asset_assistant import open_asset_assistant
 from .project_catalog import ProjectCatalog
 from .viewport import ASSET_MIME
 
@@ -87,10 +88,11 @@ class ProjectControls(QObject):
         self.catalog_action = window._action("Project Catalog…", self.catalog_dialog)
         self.save_action = window._action("Save Project", self.save_dialog, QKeySequence.StandardKey.Save)
         self.settings_action = window._action("Project Settings…", self.settings_dialog)
+        self.asset_assistant_action = window._action("Local Asset Assistant…", lambda: open_asset_assistant(window))
         self.presentation_action = window._action("Game Presentation…", self.presentation_dialog)
         self.gameplay_action = window._action("Gameplay Defaults…", self.gameplay_defaults_dialog)
         menu.addActions([self.new_action, self.catalog_action, self.open_action, self.save_action, self.settings_action,
-                         self.presentation_action, self.gameplay_action])
+                         self.presentation_action, self.gameplay_action, self.asset_assistant_action])
         self.scenes_menu = QMenu("Scenes", menu)
         menu.addMenu(self.scenes_menu)
         self.scenes_menu.aboutToShow.connect(self.refresh_scenes)
@@ -1021,6 +1023,7 @@ class ProjectControls(QObject):
             self.open_action.setEnabled(False)
         self.catalog_action.setEnabled(self.open_action.isEnabled())
         self.settings_action.setEnabled(enabled and self.project is not None)
+        self.asset_assistant_action.setEnabled(enabled and self.project is not None and self.package_operation is None)
         self.presentation_action.setEnabled(enabled and self.project is not None)
         self.gameplay_action.setEnabled(enabled and self.project is not None)
         self.scenes_menu.setEnabled(enabled and self.project is not None and self.package_operation is None)

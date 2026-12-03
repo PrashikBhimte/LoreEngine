@@ -12,6 +12,8 @@
 
 - Stage 29: shared repeated box mesh buffers, removed a viewport readback channel conversion, and fixed transform editing for props with static collision proxies.
 
+- Stage 30: added a local asset assistant with reviewed prefab import, procedural finishes, static collision and distance LODs for generated multipart props.
+
 ## 2.0.0 — V2
 
 - Added project identity, nested hierarchy and reusable prefabs; authored scenes, game menus, responsive UI, HUD and settings; Python UI SDK and project-owned gameplay; migration and standalone export parity.
