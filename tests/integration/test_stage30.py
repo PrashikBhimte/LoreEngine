@@ -55,6 +55,7 @@ def test_review_and_place_generated_prop(tmp_path, monkeypatch):
 
     timer.timeout.connect(review)
     try:
+        assert window.projects.asset_assistant_action in window.view_menu.actions()
         timer.start()
         deadline.start()
         window.projects.asset_assistant_action.trigger()

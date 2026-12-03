@@ -38,6 +38,7 @@ class Viewport(QWidget):
         self.setMinimumSize(200, 150)
         self.mode = "Move"
         self.playing = False
+        self.collision_debug = False
         self.preview = None
         self.frame = QImage()
         self._render_samples = deque(maxlen=120)
@@ -58,6 +59,7 @@ class Viewport(QWidget):
         self.playing = playing
         self.preview = Preview(self.document.scene, playing, self.document.project, self.warning.emit)
         try:
+            self.preview.runtime.show_collision_debug(playing and self.collision_debug)
             self.update_camera()
             self.render()
         except BaseException:
@@ -70,6 +72,12 @@ class Viewport(QWidget):
         if self.preview is not None:
             self.preview.close()
             self.preview = None
+
+    def set_collision_debug(self, enabled):
+        self.collision_debug = enabled
+        if self.preview is not None and self.playing:
+            self.preview.runtime.show_collision_debug(enabled)
+            self.request_frame()
 
     def update_transform(self, entity_id):
         if self.preview is not None and not self.playing:

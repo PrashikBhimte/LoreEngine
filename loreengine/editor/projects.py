@@ -92,7 +92,8 @@ class ProjectControls(QObject):
         self.presentation_action = window._action("Game Presentation…", self.presentation_dialog)
         self.gameplay_action = window._action("Gameplay Defaults…", self.gameplay_defaults_dialog)
         menu.addActions([self.new_action, self.catalog_action, self.open_action, self.save_action, self.settings_action,
-                         self.presentation_action, self.gameplay_action, self.asset_assistant_action])
+                         self.presentation_action, self.gameplay_action])
+        window.view_menu.addAction(self.asset_assistant_action)
         self.scenes_menu = QMenu("Scenes", menu)
         menu.addMenu(self.scenes_menu)
         self.scenes_menu.aboutToShow.connect(self.refresh_scenes)

@@ -6,7 +6,7 @@ import sys
 
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.ShowBase import ShowBase
-from panda3d.bullet import BulletBoxShape, BulletGhostNode, BulletRigidBodyNode, BulletWorld
+from panda3d.bullet import BulletBoxShape, BulletDebugNode, BulletGhostNode, BulletRigidBodyNode, BulletWorld
 from panda3d.core import (
     AmbientLight as PandaAmbientLight,
     ClockObject,
@@ -96,6 +96,7 @@ class Runtime:
         self._camera_controls = camera_controls
         self.input = InputState(CAMERA_KEYS)
         self.world = BulletWorld()
+        self._collision_debug = None
         self.world.setGravity(Vec3(0, 0, -9.81))
         try:
             self._base = _Application(windowType="none")
@@ -168,6 +169,7 @@ class Runtime:
 
     def clear_scene(self):
         """Release all scene resources while retaining the window, task and overlay."""
+        self.show_collision_debug(False)
         self.disable_scripts()
         self._audio.close()
         self.input.clear()
@@ -367,6 +369,21 @@ class Runtime:
 
     def set_frame_driver(self, callback):
         self._frame_driver = callback
+
+    def show_collision_debug(self, enabled):
+        if enabled and self._collision_debug is None:
+            debug = BulletDebugNode("Collision and triggers")
+            debug.showWireframe(True)
+            debug.showConstraints(False)
+            debug.showBoundingBoxes(False)
+            debug.showNormals(False)
+            self._collision_debug = self._root.attachNewNode(debug)
+            self.world.setDebugNode(debug)
+            self._collision_debug.show()
+        elif not enabled and self._collision_debug is not None:
+            self.world.clearDebugNode()
+            self._collision_debug.removeNode()
+            self._collision_debug = None
 
     def _apply_atmosphere(self, settings):
         if self._pbr is not None:
@@ -608,6 +625,7 @@ class Runtime:
         self._base.run()
 
     def close(self) -> None:
+        self.show_collision_debug(False)
         self._frame_driver = None
         self.disable_scripts()
         self._audio.close()
