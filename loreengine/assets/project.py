@@ -10,7 +10,7 @@ import tempfile
 from time import sleep
 from uuid import UUID, uuid4
 
-from loreengine.runtime.components import MaterialOverride, ModelAsset
+from loreengine.runtime.components import LodModels, MaterialOverride, ModelAsset
 from loreengine.runtime.scene import Scene
 
 from .codec import decode_scene, encode_scene
@@ -300,6 +300,11 @@ class Project:
             raise FileNotFoundError(f"missing {kind} asset: {record.name} ({record.path})")
         return path
 
+    def model_report(self, asset_id):
+        from .analysis import analyze_model
+
+        return analyze_model(self.path(asset_id, "model"))
+
     def diagnostics(self, scene):
         messages = []
         for record in self.assets.values():
@@ -315,13 +320,21 @@ class Project:
         messages = []
         checked = set()
         for entity in scene.entities():
-            for component in scene.components(entity.id):
-                reference = None
+            components = scene.components(entity.id)
+            primary = next((item for item in components if isinstance(item, ModelAsset)), None)
+            for component in components:
+                references = []
                 if isinstance(component, ModelAsset):
-                    reference = (component.asset_id, "model")
+                    references.append((component.asset_id, "model"))
+                elif isinstance(component, LodModels):
+                    if primary is None:
+                        messages.append(f"{entity.name}: LOD requires a primary model")
+                    elif primary.asset_id in component.asset_ids:
+                        messages.append(f"{entity.name}: LOD assets must differ from the primary model")
+                    references.extend((asset_id, "model") for asset_id in component.asset_ids)
                 elif isinstance(component, MaterialOverride) and component.texture_id is not None:
-                    reference = (component.texture_id, "texture")
-                if reference is not None:
+                    references.append((component.texture_id, "texture"))
+                for reference in references:
                     record = self.assets.get(reference[0])
                     if record is None or record.kind != reference[1]:
                         messages.append(f"{entity.name}: unresolved {reference[1]} asset ID {reference[0]}")

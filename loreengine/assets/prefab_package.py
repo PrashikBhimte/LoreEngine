@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from time import sleep
 from uuid import uuid4
 
-from loreengine.runtime.components import MaterialOverride, ModelAsset, ScriptBinding
+from loreengine.runtime.components import LodModels, MaterialOverride, ModelAsset, ScriptBinding
 from loreengine.sdk.source import read_source
 
 from .codec import decode_scene
@@ -42,15 +42,18 @@ def prefab_dependencies(scene):
     for entity in scene.entities():
         for item in scene.components(entity.id):
             if isinstance(item, ModelAsset):
-                asset_id, kind = item.asset_id, "model"
+                references = ((item.asset_id, "model"),)
+            elif isinstance(item, LodModels):
+                references = tuple((asset_id, "model") for asset_id in item.asset_ids)
             elif isinstance(item, MaterialOverride) and item.texture_id is not None:
-                asset_id, kind = item.texture_id, "texture"
+                references = ((item.texture_id, "texture"),)
             else:
                 if isinstance(item, ScriptBinding):
                     scripts.add(item.path)
                 continue
-            if assets.setdefault(asset_id, kind) != kind:
-                raise ValueError("Prefab uses the same asset ID for incompatible asset types.")
+            for asset_id, kind in references:
+                if assets.setdefault(asset_id, kind) != kind:
+                    raise ValueError("Prefab uses the same asset ID for incompatible asset types.")
     return assets, sorted(scripts)
 
 
@@ -180,6 +183,9 @@ def import_prefab(project, manifest):
                 for item in scene.components(entity.id):
                     if isinstance(item, ModelAsset):
                         scene.set_component(entity.id, replace(item, asset_id=remapped[item.asset_id]))
+                    elif isinstance(item, LodModels):
+                        scene.set_component(entity.id, replace(
+                            item, asset_ids=tuple(remapped[asset_id] for asset_id in item.asset_ids)))
                     elif isinstance(item, MaterialOverride) and item.texture_id is not None:
                         scene.set_component(entity.id, replace(item, texture_id=remapped[item.texture_id]))
                     elif isinstance(item, ScriptBinding):

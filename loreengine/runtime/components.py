@@ -36,6 +36,22 @@ class BoxBody:
 
 
 @dataclass(frozen=True, slots=True)
+class StaticCollision:
+    """A static box proxy aligned to an imported model's local bounds."""
+
+    size: tuple[float, float, float]
+    center: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+    def __post_init__(self):
+        size = _finite_vector(self.size, 3, "collision proxy size")
+        center = _finite_vector(self.center, 3, "collision proxy center")
+        if min(size) <= 0:
+            raise ValueError("collision proxy size must be positive")
+        object.__setattr__(self, "size", size)
+        object.__setattr__(self, "center", center)
+
+
+@dataclass(frozen=True, slots=True)
 class Camera:
     fov: float = 60.0
 
@@ -79,6 +95,26 @@ class ReflectionProbe:
 @dataclass(frozen=True, slots=True)
 class ModelAsset:
     asset_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class LodModels:
+    """One or two lower-detail models and their increasing switch distances."""
+
+    asset_ids: tuple[UUID, ...]
+    distances: tuple[float, ...]
+
+    def __post_init__(self):
+        ids = tuple(self.asset_ids)
+        distances = _finite_vector(self.distances, len(ids), "LOD distances")
+        if not 1 <= len(ids) <= 2 or any(not isinstance(value, UUID) for value in ids):
+            raise ValueError("LOD requires one or two model assets")
+        if any(value <= 0 for value in distances) or tuple(sorted(distances)) != distances or len(set(distances)) != len(distances):
+            raise ValueError("LOD distances must be positive and increasing")
+        if len(set(ids)) != len(ids):
+            raise ValueError("LOD model assets must be distinct")
+        object.__setattr__(self, "asset_ids", ids)
+        object.__setattr__(self, "distances", distances)
 
 
 @dataclass(frozen=True, slots=True)

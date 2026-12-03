@@ -93,6 +93,12 @@ class Scene:
         """Insert or replace one component of its exact type."""
         self._records[entity_id].components[type(component)] = component
 
+    def remove_component(self, entity_id: UUID, kind: type) -> None:
+        """Remove an optional component if present."""
+        if kind is Transform:
+            raise ValueError("Every entity requires a transform")
+        self._records[entity_id].components.pop(kind, None)
+
     def set_transform(self, entity_id: UUID, transform: Transform) -> None:
         if not isinstance(transform, Transform):
             raise TypeError("transform must be a Transform")

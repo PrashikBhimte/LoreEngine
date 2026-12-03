@@ -18,7 +18,7 @@ from loreengine.assets.prefab_package import MANIFEST as PACKAGE_MANIFEST, expor
 from loreengine.assets.presentation import Presentation
 from loreengine.assets.project import MANIFEST, Project, Provenance, read_json
 from loreengine.assets.settings import BINDABLE_KEYS, PlayDefaults, ProjectSettings
-from loreengine.runtime.components import BoxMesh, Camera, MaterialOverride, ModelAsset
+from loreengine.runtime.components import BoxBody, BoxMesh, Camera, LodModels, MaterialOverride, ModelAsset, StaticCollision
 from loreengine.runtime.scene import Scene, Transform
 
 from .presentation import PresentationDialog
@@ -61,6 +61,8 @@ def _dialog(parent, title):
 
 class ProjectControls(QObject):
     package_finished = Signal(object, object)
+    analysis_finished = Signal(object, object, object)
+    budget_finished = Signal(object, object)
 
     def __init__(self, window, settings=None):
         super().__init__(window)
@@ -73,6 +75,8 @@ class ProjectControls(QObject):
         self.audio_playing = False
         self.package_operation = None
         self.package_finished.connect(self.finish_package)
+        self.analysis_finished.connect(self.finish_model_analysis)
+        self.budget_finished.connect(self.finish_budget_analysis)
         self.autosave_timer = QTimer(self, interval=15000)
         self.autosave_timer.timeout.connect(self.autosave)
         self.autosave_timer.start()
@@ -103,10 +107,22 @@ class ProjectControls(QObject):
         self.prefab_button.clicked.connect(self.save_prefab)
         self.place_button = QPushButton("Place")
         self.place_button.clicked.connect(self.activate_selected)
+        self.inspect_model_button = QPushButton("Inspect model")
+        self.inspect_model_button.clicked.connect(self.inspect_model)
+        self.lod_button = QPushButton("Configure LOD…")
+        self.lod_button.clicked.connect(self.lod_dialog)
+        self.collision_button = QPushButton("Add collision proxy")
+        self.collision_button.clicked.connect(self.toggle_collision_proxy)
+        self.budget_button = QPushButton("Inspect asset budget")
+        self.budget_button.clicked.connect(self.inspect_budget)
         for button in (self.import_button, self.prefab_button, self.place_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         layout.addWidget(self.music_import)
+        layout.addWidget(self.inspect_model_button)
+        layout.addWidget(self.lod_button)
+        layout.addWidget(self.collision_button)
+        layout.addWidget(self.budget_button)
         self.package_export = QPushButton("Export Prefab Package…")
         self.package_export.clicked.connect(self.export_package)
         layout.addWidget(self.package_export)
@@ -747,7 +763,77 @@ class ProjectControls(QObject):
         self.asset_dirty = True
         self.update_browser(record.id)
         self.log(f"Imported {record.kind}: {record.name}.")
+        if record.kind == "model":
+            self.inspect_model()
         return record
+
+    def inspect_model(self):
+        record = self.selected_asset()
+        if record is None or record.kind != "model" or self.project is None:
+            return
+        project = self.project
+        self.inspect_model_button.setEnabled(False)
+        self.details.setText(self._asset_detail_text(record) +
+                             "\n\nInspecting model geometry, materials and texture budgets…")
+
+        def run():
+            try:
+                report = project.model_report(record.id)
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError) as exc:
+                self.analysis_finished.emit(record.id, None, str(exc))
+            else:
+                self.analysis_finished.emit(record.id, report, None)
+
+        QThreadPool.globalInstance().start(QRunnable.create(run))
+
+    def finish_model_analysis(self, asset_id, report, error):
+        self.inspect_model_button.setEnabled(self.selected_asset() is not None
+                                             and self.selected_asset().kind == "model")
+        if self.selected_asset() is None or self.selected_asset().id != asset_id:
+            return
+        if error is not None:
+            self.details.setText(self._asset_detail_text(self.selected_asset()) + f"\nModel inspection failed: {error}")
+            return
+        dimensions = "unknown" if report.dimensions_m is None else " × ".join(
+            f"{axis:g}" for axis in report.dimensions_m) + " m"
+        size_mib = (report.source_bytes + report.dependency_bytes) / 1048576
+        warnings = "\n".join(f"• {warning}" for warning in report.warnings) or "Within provisional prop budgets"
+        self.details.setText(self._asset_detail_text(self.selected_asset()) + "\n\n" +
+                             f"{report.triangles:,} triangles · {report.materials} materials · "
+                             f"{report.texture_count} textures\nDimensions: {dimensions}\n"
+                             f"Source package: {size_mib:.2f} MiB\n{warnings}")
+
+    def inspect_budget(self):
+        if self.project is None:
+            return
+        from loreengine.assets.analysis import analyze_project
+
+        project = self.project
+        self.budget_button.setEnabled(False)
+        self.log("Inspecting project asset budget.")
+
+        def run():
+            try:
+                report = analyze_project(project)
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError) as exc:
+                self.budget_finished.emit(None, str(exc))
+            else:
+                self.budget_finished.emit(report, None)
+
+        QThreadPool.globalInstance().start(QRunnable.create(run))
+
+    def finish_budget_analysis(self, report, error):
+        self.budget_button.setEnabled(self.project is not None)
+        if error is not None:
+            self.log(f"Asset budget inspection failed: {error}")
+            return
+        package_size = (f"{report.asset_bytes / 1024:.1f} KiB" if report.asset_bytes < 1048576
+                        else f"{report.asset_bytes / 1048576:.1f} MiB")
+        self.log(f"Asset budget: {package_size} package, "
+                 f"{report.model_triangles:,} triangles, "
+                 f"{report.decoded_texture_bytes / 1048576:.1f} MiB estimated decoded textures.")
+        for warning in report.warnings:
+            self.log(warning)
 
     def save_prefab(self):
         try:
@@ -830,6 +916,69 @@ class ProjectControls(QObject):
             texture_id = UUID(textures.currentData()) if textures.currentData() else None
             self.document.edit_material(entity_id, MaterialOverride(color.getRgbF() if color else None, texture_id))
 
+    def lod_dialog(self):
+        entity_id = self.document.selection
+        if entity_id is None or self.project is None:
+            return
+        try:
+            primary = self.document.scene.component(entity_id, ModelAsset)
+        except KeyError:
+            return
+        current = next((item for item in self.document.scene.components(entity_id)
+                        if isinstance(item, LodModels)), None)
+        dialog, form, buttons = _dialog(self.window, "Model detail levels")
+        choices = [QComboBox(), QComboBox()]
+        distances = [QDoubleSpinBox(minimum=1, maximum=10000, value=value, decimals=1)
+                     for value in (20, 60)]
+        for index, choice in enumerate(choices):
+            choice.addItem("None", None)
+            for record in self.project.assets.values():
+                if record.kind == "model" and record.id != primary.asset_id:
+                    choice.addItem(record.name, str(record.id))
+            if current is not None and index < len(current.asset_ids):
+                choice.setCurrentIndex(max(0, choice.findData(str(current.asset_ids[index]))))
+                distances[index].setValue(current.distances[index])
+            form.addRow(f"LOD {index + 1} model", choice)
+            form.addRow(f"Switch at {index + 1}", distances[index])
+        form.addRow(buttons)
+        if dialog.exec():
+            values = [choice.currentData() for choice in choices]
+            if values[1] is not None and values[0] is None:
+                self.error("Invalid LOD", "Choose the first lower-detail model before the second.")
+                return
+            try:
+                levels = None if values[0] is None else LodModels(
+                    tuple(UUID(value) for value in values if value is not None),
+                    tuple(distances[index].value() for index, value in enumerate(values) if value is not None),
+                )
+                self.document.edit_lod(entity_id, levels)
+            except ValueError as exc:
+                self.error("Invalid LOD", exc)
+
+    def toggle_collision_proxy(self):
+        entity_id = self.document.selection
+        if entity_id is None:
+            return
+        components = self.document.scene.components(entity_id)
+        if any(isinstance(item, StaticCollision) for item in components):
+            self.document.edit_collision_proxy(entity_id, None)
+            return
+        if any(isinstance(item, BoxBody) for item in components):
+            self.error("Collision proxy", "This entity already has a rigid body.")
+            return
+        if self.document.scene.component(entity_id, Transform).scale != (1, 1, 1):
+            self.error("Collision proxy", "Reset the model's local scale before adding a physics proxy.")
+            return
+        node = self.window.viewport.preview.runtime.entity_node(entity_id)
+        bounds = node.getTightBounds(node)
+        if bounds is None:
+            self.error("Collision proxy", "This model has no geometry bounds.")
+            return
+        low, high = bounds
+        size = tuple(max(0.02, axis) for axis in high - low)
+        center = tuple((high + low) * 0.5)
+        self.document.edit_collision_proxy(entity_id, StaticCollision(size, center))
+
     def selected_asset(self):
         item = self.list.currentItem()
         if item is None or self.project is None:
@@ -851,15 +1000,17 @@ class ProjectControls(QObject):
     def asset_selection_changed(self, *_):
         asset = self.selected_asset()
         if asset:
-            origin = asset.provenance
-            reusable = "\nReusable redistribution allowed" if origin.reusable else ""
-            reference = f"\nAudio ID: {asset.id}" if asset.kind == "audio" else ""
-            self.details.setText(
-                f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}{reusable}{reference}"
-            )
+            self.details.setText(self._asset_detail_text(asset))
         else:
             self.details.setText("Open or create a project to import assets." if self.project is None else "")
         self.sync_controls()
+
+    @staticmethod
+    def _asset_detail_text(asset):
+        origin = asset.provenance
+        reusable = "\nReusable redistribution allowed" if origin.reusable else ""
+        reference = f"\nAudio ID: {asset.id}" if asset.kind == "audio" else ""
+        return f"{origin.author} · {origin.license}\n{origin.source}\n{origin.rights}{reusable}{reference}"
 
     def sync_controls(self):
         enabled = not self.window.viewport.playing
@@ -886,6 +1037,14 @@ class ProjectControls(QObject):
         self.package_export.setEnabled(package_enabled and asset is not None and asset.kind == "prefab")
         self.place_button.setText("Preview WAV" if asset is not None and asset.kind == "audio" else "Place")
         self.place_button.setEnabled(enabled and asset is not None and asset.kind in {"model", "prefab", "audio"})
+        self.inspect_model_button.setEnabled(asset is not None and asset.kind == "model")
+        self.lod_button.setEnabled(enabled and self.project is not None and selected is not None and any(
+            isinstance(component, ModelAsset) for component in self.document.scene.components(selected)))
+        self.collision_button.setEnabled(self.lod_button.isEnabled())
+        self.collision_button.setText("Remove collision proxy" if selected is not None and any(
+            isinstance(component, StaticCollision) for component in self.document.scene.components(selected))
+                                      else "Add collision proxy")
+        self.budget_button.setEnabled(self.project is not None)
         self.stop_preview.setEnabled(enabled and self.project is not None)
         self.copy_audio_id.setEnabled(enabled and asset is not None and asset.kind == "audio")
 

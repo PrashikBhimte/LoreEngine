@@ -15,10 +15,12 @@ from panda3d.core import (
     Fog,
     GraphicsBuffer,
     GraphicsOutput,
+    LODNode,
     NodePath,
     PointLight as PandaPointLight,
     Quat,
     Texture,
+    TransformState,
     Vec3,
     WindowProperties,
     loadPrcFileData,
@@ -27,8 +29,8 @@ from panda3d.core import (
 
 from .audio import AudioMixer
 from .components import (
-    AmbientLight, Atmosphere, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight,
-    ReflectionProbe,
+    AmbientLight, Atmosphere, BoxBody, BoxMesh, Camera, DirectionalLight, LodModels, MaterialOverride, ModelAsset, PointLight,
+    ReflectionProbe, StaticCollision,
     TriggerBox,
 )
 from .geometry import box_geometry
@@ -219,26 +221,37 @@ class Runtime:
     def _instantiate(self, entity, scene):
         transform = scene.component(entity.id, Transform)
         components = scene.components(entity.id)
+        levels = next((item for item in components if isinstance(item, LodModels)), None)
+        if levels is not None and not any(isinstance(item, ModelAsset) for item in components):
+            raise ValueError(f"{entity.name}: LOD requires a primary model")
         body = next((component for component in components if isinstance(component, BoxBody)), None)
+        proxy = next((component for component in components if isinstance(component, StaticCollision)), None)
+        if body is not None and proxy is not None:
+            raise ValueError(f"{entity.name}: choose a rigid body or static collision proxy")
         parent = self._root if entity.parent is None else self._nodes[entity.parent]
-        if body is None:
+        if body is None and proxy is None:
             node = parent.attachNewNode(entity.name)
         else:
             ancestor = entity.parent
             while ancestor is not None:
-                if any(isinstance(component, BoxBody) for component in scene.components(ancestor)):
-                    raise ValueError("box bodies require root entities or non-physics ancestors")
+                if any(isinstance(component, (BoxBody, StaticCollision)) for component in scene.components(ancestor)):
+                    raise ValueError("physics bodies require root entities or non-physics ancestors")
                 ancestor = scene.get(ancestor).parent
             if transform.scale != (1, 1, 1):
-                raise ValueError("box bodies require unit local scale")
+                raise ValueError("physics bodies require unit local scale")
             rigid = BulletRigidBodyNode(entity.name)
-            rigid.addShape(BulletBoxShape(Vec3(*body.size) * 0.5))
-            rigid.setMass(body.mass)
+            if body is not None:
+                rigid.addShape(BulletBoxShape(Vec3(*body.size) * 0.5))
+                rigid.setMass(body.mass)
+            else:
+                rigid.addShape(BulletBoxShape(Vec3(*proxy.size) * 0.5),
+                               TransformState.makePos(Vec3(*proxy.center)))
+                rigid.setMass(0)
             node = parent.attachNewNode(rigid)
         self._apply_pose(node, transform)
         self._nodes[entity.id] = node
         self._names[entity.id] = entity.name
-        if body is not None:
+        if body is not None or proxy is not None:
             self.world.attachRigidBody(rigid)
             self._bodies.append(rigid)
             self._ids_by_body[rigid] = entity.id
@@ -265,7 +278,21 @@ class Runtime:
                 self._root.setLight(path)
                 self._entity_lights.setdefault(entity.id, []).append(light)
             elif isinstance(component, ModelAsset):
-                self._load_model(node, entity.name, component)
+                if levels is None:
+                    self._load_model(node, entity.name, component)
+                else:
+                    if component.asset_id in levels.asset_ids:
+                        raise ValueError(f"{entity.name}: LOD assets must differ from the primary model")
+                    lod = LODNode(entity.name + " LOD")
+                    lod_path = node.attachNewNode(lod)
+                    for index, (asset_id, near, far) in enumerate(zip(
+                        (component.asset_id, *levels.asset_ids),
+                        (0, *levels.distances),
+                        (*levels.distances, 1_000_000),
+                    )):
+                        level = lod_path.attachNewNode(f"LOD {index}")
+                        self._load_model(level, entity.name, ModelAsset(asset_id))
+                        lod.addSwitch(far, near)
             elif isinstance(component, TriggerBox):
                 if body is not None:
                     raise ValueError("a trigger and a rigid body require separate entities")

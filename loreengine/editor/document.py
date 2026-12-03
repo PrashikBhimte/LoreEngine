@@ -12,7 +12,7 @@ from loreengine.assets.prefab_package import check_scripts, prefab_dependencies
 from loreengine.assets.project import Provenance, read_json
 from loreengine.intelligence.proposal import file_bytes
 from loreengine.runtime.scene import Scene, Transform
-from loreengine.runtime.components import BoxBody, BoxMesh, MaterialOverride, ModelAsset, ScriptBinding
+from loreengine.runtime.components import BoxBody, BoxMesh, LodModels, MaterialOverride, ModelAsset, ScriptBinding, StaticCollision
 
 
 def _copy_entity(source, target, entity, *, entity_id, parent, name):
@@ -169,6 +169,24 @@ class EditorDocument(QObject):
         if material not in after.components(entity_id):
             after.set_component(entity_id, material)
             self.history.push(_SceneCommand(self, "Edit material", after, entity_id))
+
+    def edit_lod(self, entity_id, levels):
+        after = copy_scene(self.scene)
+        if levels is None:
+            after.remove_component(entity_id, LodModels)
+        else:
+            after.set_component(entity_id, levels)
+        if after.components(entity_id) != self.scene.components(entity_id):
+            self.history.push(_SceneCommand(self, "Edit model LOD", after, entity_id))
+
+    def edit_collision_proxy(self, entity_id, proxy):
+        after = copy_scene(self.scene)
+        if proxy is None:
+            after.remove_component(entity_id, StaticCollision)
+        else:
+            after.set_component(entity_id, proxy)
+        if after.components(entity_id) != self.scene.components(entity_id):
+            self.history.push(_SceneCommand(self, "Edit collision proxy", after, entity_id))
 
     def edit_script(self, entity_id, binding: ScriptBinding):
         after = copy_scene(self.scene)

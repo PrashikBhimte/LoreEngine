@@ -8,6 +8,8 @@
 - Stage 26: added opt-in PBR rendering for glTF materials, exposure controls, matching editor/play/game export, and optional PBR runtime license packaging. Existing V2 projects retain Legacy rendering by default.
 - Stage 27: added opt-in directional shadow quality, static reflection and key light presets, PBR atmosphere fog, interior reference fixtures and lighting measurements. Legacy rendering remains unchanged.
 
+- Stage 28: added glTF/GLB import diagnostics, advisory asset budgets, distance based model LODs, and static box collision proxies.
+
 ## 2.0.0 — V2
 
 - Added project identity, nested hierarchy and reusable prefabs; authored scenes, game menus, responsive UI, HUD and settings; Python UI SDK and project-owned gameplay; migration and standalone export parity.

@@ -4,7 +4,8 @@ from dataclasses import asdict
 from uuid import UUID
 
 from loreengine.runtime.components import (
-    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, MaterialOverride, ModelAsset, PointLight, ReflectionProbe,
+    AmbientLight, BoxBody, BoxMesh, Camera, DirectionalLight, LodModels, MaterialOverride, ModelAsset, PointLight,
+    ReflectionProbe, StaticCollision,
     Atmosphere, ScriptBinding, TriggerBox,
 )
 from loreengine.runtime.scene import Scene, Transform
@@ -13,10 +14,11 @@ from loreengine.runtime.scene import Scene, Transform
 COMPONENT_TYPES = {
     "box_mesh": BoxMesh, "box_body": BoxBody, "camera": Camera,
     "ambient_light": AmbientLight, "directional_light": DirectionalLight, "point_light": PointLight,
-    "model": ModelAsset, "material": MaterialOverride,
+    "model": ModelAsset, "lod_models": LodModels, "material": MaterialOverride,
     "script": ScriptBinding, "trigger_box": TriggerBox,
     "atmosphere": Atmosphere,
     "reflection_probe": ReflectionProbe,
+    "static_collision": StaticCollision,
 }
 COMPONENT_NAMES = {kind: name for name, kind in COMPONENT_TYPES.items()}
 
@@ -74,6 +76,8 @@ def decode_scene(document: dict) -> tuple[UUID, Scene]:
             fields = dict(fields)
             if name == "model":
                 fields["asset_id"] = UUID(fields["asset_id"])
+            elif name == "lod_models":
+                fields["asset_ids"] = tuple(UUID(value) for value in fields["asset_ids"])
             if name == "material" and fields.get("texture_id") is not None:
                 fields["texture_id"] = UUID(fields["texture_id"])
             scene.add_component(entity_id, COMPONENT_TYPES[name](**fields))
