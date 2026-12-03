@@ -74,6 +74,7 @@ class Runtime:
             f"audio-library-name null\nsync-video {'true' if sync_video else 'false'}",
         )
         self._nodes = {}
+        self._box_meshes = {}
         self._names = {}
         self._ids_by_body = {}
         self._entity_lights = {}
@@ -186,6 +187,7 @@ class Runtime:
         self._bodies.clear()
         self._ids_by_body.clear()
         self._nodes.clear()
+        self._box_meshes.clear()
         self._names.clear()
         self._entity_lights.clear()
         self._contacts.clear()
@@ -257,7 +259,13 @@ class Runtime:
             self._ids_by_body[rigid] = entity.id
         for component in components:
             if isinstance(component, BoxMesh):
-                mesh = node.attachNewNode(box_geometry(component.size, component.segment_size))
+                shared = self._box_meshes.get((component.size, component.segment_size))
+                if shared is None:
+                    shared = box_geometry(component.size, component.segment_size)
+                    self._box_meshes[component.size, component.segment_size] = shared
+                # A shallow node copy shares the mesh buffers while retaining
+                # separate render state and the original entity hierarchy.
+                mesh = node.attachNewNode(shared.makeCopy())
                 mesh.setColor(*component.color)
             elif isinstance(component, Camera):
                 if self._camera is not None:
@@ -625,6 +633,7 @@ class Runtime:
             self._base.destroy()
             self._root.removeNode()
             self._nodes.clear()
+            self._box_meshes.clear()
             self._names.clear()
             self._entity_lights.clear()
             self._camera = None

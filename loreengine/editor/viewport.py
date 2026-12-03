@@ -104,8 +104,10 @@ class Viewport(QWidget):
         if texture is None or not texture.hasRamImage():
             raise RuntimeError("Could not read the Panda3D viewport")
         width, height = texture.getXSize(), texture.getYSize()
-        pixels = bytes(texture.getRamImageAs("RGB"))
-        image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888)
+        # Panda stores its color readback in BGR order. Qt can display that
+        # directly, without asking Panda to reorder the channels first.
+        pixels = bytes(texture.getRamImageAs("BGR"))
+        image = QImage(pixels, width, height, width * 3, QImage.Format.Format_BGR888)
         self.frame = image.mirrored(False, True)
         ended = perf_counter()
         self._render_samples.append((ended, ended - started))

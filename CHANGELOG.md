@@ -10,6 +10,8 @@
 
 - Stage 28: added glTF/GLB import diagnostics, advisory asset budgets, distance based model LODs, and static box collision proxies.
 
+- Stage 29: shared repeated box mesh buffers, removed a viewport readback channel conversion, and fixed transform editing for props with static collision proxies.
+
 ## 2.0.0 — V2
 
 - Added project identity, nested hierarchy and reusable prefabs; authored scenes, game menus, responsive UI, HUD and settings; Python UI SDK and project-owned gameplay; migration and standalone export parity.
